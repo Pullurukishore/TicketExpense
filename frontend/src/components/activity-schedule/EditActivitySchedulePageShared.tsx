@@ -257,7 +257,7 @@ export default function EditActivitySchedulePageShared() {
             <div className="absolute -bottom-32 -left-32 w-96 h-96 bg-black/10 rounded-full blur-3xl" />
           </div>
 
-          <div className="relative max-w-7xl mx-auto">
+          <div className="relative w-full">
             {/* Breadcrumb */}
             <div className="flex items-center gap-2 text-white/70 text-sm mb-6">
               <button
@@ -321,7 +321,7 @@ export default function EditActivitySchedulePageShared() {
       </div>
 
       {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-4 md:px-8 -mt-8 relative z-10 pb-12">
+      <div className="w-full px-4 md:px-8 -mt-8 relative z-10 pb-12">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Left Side - Form */}
           <div className="lg:col-span-2">

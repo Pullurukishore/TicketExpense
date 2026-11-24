@@ -124,6 +124,7 @@ export default function AppLayout({ children }) {
         { href: '/expenses/claims', label: 'Expenses', icon: IconColorExpenses, colorKey: 'purple', desc: 'All expense claims' },
         { href: '/expenses/advances', label: 'Advances', icon: IconColorAdvances, colorKey: 'teal', desc: 'Cash advance requests' },
         { href: '/expenses/approvals', label: 'Approvals Review', icon: IconColorApprovals, colorKey: 'amber', desc: 'Audit & decision hub' },
+        { href: '/expenses/users', label: 'User Directory', icon: IconColorUsers, colorKey: 'rose', desc: 'Manage team & roles' },
         { href: '/expenses/reports', label: 'Monthly Reports', icon: IconColorReports, colorKey: 'indigo', desc: 'Monthly consolidation' },
         { href: '/expenses/reports/poso', label: 'PO / SO Costing', icon: IconColorExpenses, colorKey: 'amber', desc: 'Order & project spend' },
       ];
@@ -180,6 +181,7 @@ export default function AppLayout({ children }) {
     if (pathname.startsWith('/expenses/approvals')) return { title: 'Approvals', sub: 'Review pending expense & advance requests' };
     if (pathname.startsWith('/expenses/reports/poso')) return { title: 'PO / SO Costing', sub: 'Order & project-wise expense intelligence' };
     if (pathname.startsWith('/expenses/reports')) return { title: 'Monthly Reports', sub: 'Monthly consolidation, settlements & export' };
+    if (pathname.startsWith('/expenses/users')) return { title: 'User Management', sub: 'Service engineers and lead directory' };
     return { title: 'Kardex Expense', sub: 'Management Portal' };
   };
 

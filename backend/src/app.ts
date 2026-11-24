@@ -50,6 +50,7 @@ import expenseRoutes from './routes/expense.routes';
 import advanceRoutes from './routes/advance.routes';
 import expenseApprovalRoutes from './routes/expense-approval.routes';
 import expenseReportRoutes from './routes/expense-report.routes';
+import expenseUserRoutes from './routes/expense-user.routes';
 
 const app = express();
 const server = http.createServer(app);
@@ -204,8 +205,8 @@ app.use('/api/fsa', fsaRoutes);
 app.use('/api/admin/attendance', adminAttendanceRoutes);
 app.use('/api/zone/attendance', zoneAttendanceRoutes);
 app.use('/api/admin', adminRoutes);
-// Also expose /api/users endpoint directly for convenience
-app.use('/api/users', adminRoutes);
+// Direct users directory & notification endpoints
+app.use('/api/users', expenseUserRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
 app.use('/api/ratings', ratingRoutes);
 app.use('/api/onsite-visits', onsiteVisitRoutes);
@@ -238,6 +239,7 @@ app.use('/api/expenses', expenseRoutes);
 app.use('/api/advances', advanceRoutes);
 app.use('/api/expense-approvals', expenseApprovalRoutes);
 app.use('/api/expense-reports', expenseReportRoutes);
+app.use('/api/expense-users', expenseUserRoutes);
 
 // Health check endpoint
 app.get('/health', (req: Request, res: Response) => {

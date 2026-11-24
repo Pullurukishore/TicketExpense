@@ -90,7 +90,7 @@ export default function NewActivitySchedulePageShared() {
             <div className="absolute top-1/2 left-1/4 w-64 h-64 bg-[#6F8A9D]/20 rounded-full blur-2xl" />
           </div>
 
-          <div className="relative max-w-7xl mx-auto">
+          <div className="relative w-full">
             {/* Breadcrumb */}
             <div className="flex items-center gap-2 text-white/70 text-sm mb-6">
               <button
@@ -133,7 +133,7 @@ export default function NewActivitySchedulePageShared() {
       </div>
 
       {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-4 md:px-8 -mt-8 relative z-10 pb-12">
+      <div className="w-full px-4 md:px-8 -mt-8 relative z-10 pb-12">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Left Side - Form */}
           <div className="lg:col-span-2 space-y-6">

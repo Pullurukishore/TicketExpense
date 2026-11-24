@@ -14,6 +14,12 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Redirect legacy Raydoo /users paths to /expenses/users
+  if (pathname === '/users' || pathname.startsWith('/users/')) {
+    const target = pathname.replace('/users', '/expenses/users');
+    return NextResponse.redirect(new URL(target, request.url));
+  }
+
   const accessToken = request.cookies.get('accessToken')?.value;
   const token = request.cookies.get('token')?.value;
   const refreshToken = request.cookies.get('refreshToken')?.value;

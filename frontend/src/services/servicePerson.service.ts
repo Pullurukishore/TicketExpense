@@ -29,6 +29,7 @@ export interface CreateServicePersonPayload {
   phone?: string;
   password: string;
   serviceZoneIds?: number[];
+  leadId?: number;
 }
 
 export interface UpdateServicePersonPayload {
@@ -37,6 +38,7 @@ export interface UpdateServicePersonPayload {
   phone?: string;
   password?: string;
   serviceZoneIds?: number[];
+  leadId?: number;
 }
 
 export interface ServicePersonsResponse {

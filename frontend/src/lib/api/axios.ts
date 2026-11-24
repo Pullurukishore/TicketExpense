@@ -183,6 +183,9 @@ api.interceptors.request.use(
       if (config.url.startsWith('/approvals')) {
         config.url = config.url.replace('/approvals', '/expense-approvals');
       }
+      if (config.url === '/users' || config.url.startsWith('/users/') || config.url.startsWith('/users?')) {
+        config.url = config.url.replace('/users', '/expense-users');
+      }
     }
 
     return config;

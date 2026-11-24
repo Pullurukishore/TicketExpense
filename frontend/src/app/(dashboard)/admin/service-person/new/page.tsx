@@ -18,7 +18,8 @@ import {
   Users,
   Building2,
   Badge as BadgeIcon,
-  Wrench
+  Wrench,
+  UserCheck
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -41,6 +42,18 @@ interface ServiceZone {
   isActive: boolean;
 }
 
+interface ZoneLead {
+  id: number;
+  name: string | null;
+  email: string;
+  phone?: string | null;
+  role: string;
+  serviceZones?: Array<{
+    serviceZoneId?: number;
+    serviceZone?: { id: number; name: string };
+  }>;
+}
+
 const createServicePersonSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   email: z.string().email('Please enter a valid email address'),
@@ -60,6 +73,8 @@ export default function NewServicePersonPage() {
   const [loading, setLoading] = useState(false);
   const [serviceZones, setServiceZones] = useState<ServiceZone[]>([]);
   const [selectedZones, setSelectedZones] = useState<number[]>([]);
+  const [leads, setLeads] = useState<ZoneLead[]>([]);
+  const [selectedLeadId, setSelectedLeadId] = useState<number | null>(null);
   const [created, setCreated] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -81,36 +96,69 @@ export default function NewServicePersonPage() {
     },
   });
 
-  // Fetch available service zones
+  // Fetch available service zones and zone leads
   useEffect(() => {
-    const fetchServiceZones = async () => {
+    const fetchData = async () => {
       try {
-        const response = await apiClient.get('/service-zones', {
-          params: {
-            limit: 100,
-            includeInactive: true
-          }
-        });
+        const [zonesRes, leadsRes] = await Promise.all([
+          apiClient.get('/service-zones', {
+            params: {
+              limit: 100,
+              includeInactive: true
+            }
+          }),
+          apiClient.get('/zone-users', {
+            params: {
+              limit: 100
+            }
+          }).catch(() => null)
+        ]);
 
-        if (response?.data) {
-          // The API returns { data: [...], pagination: {...} }
-          const zones = Array.isArray(response.data)
-            ? response.data
-            : response.data.data || [];
-
+        if (zonesRes?.data) {
+          const zones = Array.isArray(zonesRes.data)
+            ? zonesRes.data
+            : zonesRes.data.data || [];
           setServiceZones(zones);
+        }
+
+        if (leadsRes?.data) {
+          const leadList = Array.isArray(leadsRes.data)
+            ? leadsRes.data
+            : leadsRes.data.data || leadsRes.data.zoneUsers || [];
+          setLeads(leadList);
         }
       } catch (error) {
         toast({
           title: 'Error',
-          description: 'Failed to fetch service zones',
+          description: 'Failed to fetch service zones or leads',
           variant: 'destructive',
         });
       }
     };
 
-    fetchServiceZones();
+    fetchData();
   }, []);
+
+  const handleLeadChange = (leadIdStr: string) => {
+    if (!leadIdStr || leadIdStr === 'none') {
+      setSelectedLeadId(null);
+      return;
+    }
+    const leadId = Number(leadIdStr);
+    setSelectedLeadId(leadId);
+
+    const chosenLead = leads.find((l) => l.id === leadId);
+    if (chosenLead?.serviceZones && chosenLead.serviceZones.length > 0) {
+      const leadZoneIds = chosenLead.serviceZones
+        .map((sz: any) => sz.serviceZone?.id || sz.serviceZoneId)
+        .filter(Boolean);
+
+      if (leadZoneIds.length > 0) {
+        setSelectedZones(leadZoneIds);
+        setValue('serviceZoneIds', leadZoneIds, { shouldValidate: false, shouldDirty: true });
+      }
+    }
+  };
 
   const handleZoneToggle = (zoneId: number) => {
     setSelectedZones((prevSelected) => {
@@ -118,6 +166,17 @@ export default function NewServicePersonPage() {
       const newSelectedZones = prevSelected.includes(zoneId) ? [] : [zoneId];
 
       setValue('serviceZoneIds', newSelectedZones, { shouldValidate: false, shouldDirty: true });
+
+      // Automatically sync selected lead if one manages this zone
+      if (newSelectedZones.length > 0) {
+        const matchingLead = leads.find((l) =>
+          l.serviceZones?.some((sz: any) => (sz.serviceZone?.id || sz.serviceZoneId) === zoneId)
+        );
+        if (matchingLead) {
+          setSelectedLeadId(matchingLead.id);
+        }
+      }
+
       return newSelectedZones;
     });
   };
@@ -132,6 +191,7 @@ export default function NewServicePersonPage() {
         phone: data.phone || null,
         password: data.password,
         serviceZoneIds: selectedZones,
+        leadId: selectedLeadId,
       };
 
       const response = await apiClient.post('/service-persons', payload);
@@ -217,6 +277,8 @@ export default function NewServicePersonPage() {
       </MobileContainer>
     );
   }
+
+  const selectedLead = leads.find((l) => l.id === selectedLeadId);
 
   return (
     <MobileContainer>
@@ -448,6 +510,78 @@ export default function NewServicePersonPage() {
                 )}
               </div>
             </div>
+          </CardContent>
+        </Card>
+
+        {/* Team Lead / Zone Manager Assignment Card */}
+        <Card className="shadow-xl border-0 bg-gradient-to-br from-[#96AEC2]/10 to-[#96AEC2]/20 overflow-hidden">
+          <CardHeader className="bg-gradient-to-r from-[#96AEC2]/20 to-indigo-200 border-b border-indigo-300">
+            <div className="flex items-center gap-3">
+              <div className="h-12 w-12 rounded-xl bg-gradient-to-r from-[#6F8A9D] to-[#6F8A9D] flex items-center justify-center shadow-lg">
+                <UserCheck className="h-6 w-6 text-white" />
+              </div>
+              <div>
+                <CardTitle className="text-xl text-[#546A7A]">Team Lead / Zone Manager Assignment</CardTitle>
+                <CardDescription className="text-[#5D6E73]">
+                  Select the lead who will supervise this service person, oversee field operations, and approve expense claims
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="p-8 space-y-6">
+            <div className="space-y-3">
+              <Label htmlFor="leadSelect" className="flex items-center gap-2 text-sm font-semibold text-[#5D6E73]">
+                <Users className="h-4 w-4 text-[#6F8A9D]" />
+                Assign Team Lead (Optional)
+              </Label>
+              <select
+                id="leadSelect"
+                value={selectedLeadId !== null ? String(selectedLeadId) : 'none'}
+                onChange={(e) => handleLeadChange(e.target.value)}
+                className="w-full h-12 text-base px-4 rounded-md border border-[#92A2A5] bg-white text-[#546A7A] focus:border-[#6F8A9D] focus:ring-2 focus:ring-indigo-200 transition-all"
+              >
+                <option value="none">— Select a Team Lead / Zone Manager —</option>
+                {leads.map((lead) => {
+                  const leadZones = lead.serviceZones
+                    ?.map((sz: any) => sz.serviceZone?.name || (sz.serviceZoneId ? `Zone ${sz.serviceZoneId}` : null))
+                    .filter(Boolean)
+                    .join(', ');
+                  const roleLabel = lead.role === 'ZONE_MANAGER' ? 'Zone Manager' : lead.role === 'ZONE_USER' ? 'Zone Lead' : 'Lead';
+                  return (
+                    <option key={lead.id} value={lead.id}>
+                      {lead.name || lead.email} ({roleLabel}){leadZones ? ` • ${leadZones}` : ''}
+                    </option>
+                  );
+                })}
+              </select>
+              <p className="text-xs text-[#5D6E73]">
+                Selecting a Lead will automatically highlight and recommend their operating zone below.
+              </p>
+            </div>
+
+            {selectedLead && (
+              <div className="p-5 bg-white rounded-xl border border-indigo-200 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-full bg-gradient-to-r from-[#6F8A9D] to-[#6F8A9D] flex items-center justify-center text-white font-bold">
+                    {selectedLead.name?.charAt(0)?.toUpperCase() || 'L'}
+                  </div>
+                  <div>
+                    <div className="font-semibold text-[#546A7A] flex items-center gap-2">
+                      {selectedLead.name || selectedLead.email}
+                      <Badge className="bg-indigo-100 text-indigo-700 text-xs hover:bg-indigo-100 border border-indigo-200">
+                        {selectedLead.role?.replace('_', ' ')}
+                      </Badge>
+                    </div>
+                    <div className="text-xs text-[#5D6E73] mt-0.5">
+                      {selectedLead.email} {selectedLead.phone ? `• ${selectedLead.phone}` : ''}
+                    </div>
+                  </div>
+                </div>
+                <Badge variant="outline" className="border-indigo-300 text-indigo-700 bg-indigo-50">
+                  <UserCheck className="mr-1 h-3 w-3" /> Assigned Supervisor
+                </Badge>
+              </div>
+            )}
           </CardContent>
         </Card>
 

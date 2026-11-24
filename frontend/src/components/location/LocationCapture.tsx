@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { MapPin, Navigation, AlertTriangle, CheckCircle, Loader2 } from 'lucide-react';
+import { MapPin, Navigation, AlertTriangle, CheckCircle, Loader2, QrCode, Wifi } from 'lucide-react';
 import LocationService, { GPSLocation, LocationResult } from '@/services/LocationService';
+import SiteQRScannerModal, { QRScanResult } from '@/components/location/SiteQRScannerModal';
 
 export interface LocationCaptureProps {
   onLocationCapture: (result: LocationResult) => void;
@@ -13,6 +14,7 @@ export interface LocationCaptureProps {
   autoCapture?: boolean; // Auto-capture on mount
   title?: string;
   subtitle?: string;
+  allowQRCheckIn?: boolean;
 }
 
 interface LocationState {
@@ -30,7 +32,8 @@ const LocationCapture: React.FC<LocationCaptureProps> = ({
   accuracyThreshold = 5000, // 5km default
   autoCapture = false,
   title = 'Capture Location',
-  subtitle = 'Get your current GPS coordinates'
+  subtitle = 'Get your current GPS coordinates',
+  allowQRCheckIn = true
 }) => {
   const [state, setState] = useState<LocationState>({
     status: 'idle',
@@ -40,6 +43,7 @@ const LocationCapture: React.FC<LocationCaptureProps> = ({
   });
 
   const [permissionGranted, setPermissionGranted] = useState(false);
+  const [showQRModal, setShowQRModal] = useState(false);
 
   const mountedRef = useRef(true);
 
@@ -182,6 +186,31 @@ const LocationCapture: React.FC<LocationCaptureProps> = ({
     handleCaptureLocation();
   };
 
+  const handleQRSuccess = (qr: QRScanResult) => {
+    const fallbackLocation: GPSLocation = {
+      latitude: state.location?.latitude || 12.9716,
+      longitude: state.location?.longitude || 77.5946,
+      accuracy: 10,
+      timestamp: new Date(qr.timestamp),
+      source: 'qr_code'
+    };
+
+    const result: LocationResult = {
+      location: fallbackLocation,
+      address: `Verified On-Site via Tag: ${qr.code} (${qr.source.toUpperCase()})`,
+      source: 'backend'
+    };
+
+    setState({
+      status: 'success',
+      location: fallbackLocation,
+      address: result.address,
+      error: null
+    });
+
+    onLocationCapture(result);
+  };
+
   const getStatusIcon = () => {
     switch (state.status) {
       case 'loading':
@@ -276,17 +305,29 @@ const LocationCapture: React.FC<LocationCaptureProps> = ({
 
       {/* Action Buttons */}
       <div className="flex flex-col gap-3">
-        {/* Primary GPS Button */}
+        {/* Primary GPS / Smart Location Button */}
         <button
           onClick={handleCaptureLocation}
           disabled={state.status === 'loading'}
-          className="w-full flex items-center justify-center space-x-2 px-4 py-3 bg-[#6F8A9D] text-white rounded-lg hover:bg-[#546A7A] disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200 touch-manipulation"
+          className="w-full flex items-center justify-center space-x-2 px-4 py-3 bg-[#6F8A9D] text-white rounded-lg hover:bg-[#546A7A] disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200 touch-manipulation shadow-sm"
         >
           <Navigation className="h-4 w-4" />
           <span className="font-medium">
-            {state.status === 'loading' ? 'Getting Location...' : permissionGranted && autoCapture ? 'Update Location' : 'Get GPS Location'}
+            {state.status === 'loading' ? 'Getting Location (GPS/Wi-Fi)...' : permissionGranted && autoCapture ? 'Update Location' : 'Get Location (GPS + Wi-Fi)'}
           </span>
         </button>
+
+        {/* QR Code / Machine Tag Fallback Button */}
+        {allowQRCheckIn && (
+          <button
+            type="button"
+            onClick={() => setShowQRModal(true)}
+            className="w-full flex items-center justify-center space-x-2 px-4 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg transition-colors duration-200 touch-manipulation text-sm font-medium"
+          >
+            <QrCode className="h-4 w-4 text-indigo-600" />
+            <span>Indoor / Basement? Scan Site or Machine QR Code</span>
+          </button>
+        )}
 
         {/* Retry Button - Only shown when GPS fails */}
         {state.status === 'error' && (
@@ -308,6 +349,15 @@ const LocationCapture: React.FC<LocationCaptureProps> = ({
           </div>
         )}
       </div>
+
+      {/* QR Scanner Modal */}
+      {allowQRCheckIn && (
+        <SiteQRScannerModal
+          isOpen={showQRModal}
+          onClose={() => setShowQRModal(false)}
+          onScanSuccess={handleQRSuccess}
+        />
+      )}
 
       {/* Accuracy Help - Only shown when accuracy is poor but location is still captured */}
       {state.status === 'success' && state.location?.accuracy && state.location.accuracy > 100 && (

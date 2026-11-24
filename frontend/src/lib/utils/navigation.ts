@@ -37,6 +37,11 @@ export function isRouteAccessible(
   // If no role at all is provided, only public routes are accessible
   if (!normalizedUserRole && !normalizedFinanceRole) return false;
 
+  // System Administrator has full access to all authenticated routes
+  if (normalizedUserRole === UserRole.ADMIN || normalizedUserRole === 'ADMIN') {
+    return true;
+  }
+
   // Common routes accessible to all authenticated users
   const commonAuthenticatedRoutes = [
     '/module-select',
@@ -47,7 +52,12 @@ export function isRouteAccessible(
     '/api/expenses',
     '/api/advances',
     '/api/expense-approvals',
-    '/api/expense-reports'
+    '/api/expense-reports',
+    '/api/service-zones',
+    '/api/service-persons',
+    '/api/zone-users',
+    '/api/users',
+    '/api/expense-users'
   ];
   if (commonAuthenticatedRoutes.some(prefix => route.startsWith(prefix))) {
     // Specifically block FINANCE_APPROVER from AR routes

@@ -30,7 +30,7 @@ export default function ExpertActivitySchedulingPage() {
             </div>
           </div>
           
-          <div className="relative max-w-7xl mx-auto">
+          <div className="relative w-full">
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
               <div className="flex items-start gap-5">
                 <div className="p-4 bg-white/20 backdrop-blur-sm rounded-2xl shadow-xl">
@@ -65,7 +65,7 @@ export default function ExpertActivitySchedulingPage() {
 
       {/* Main Content */}
       <div className="p-4 md:p-8">
-        <div className="max-w-7xl mx-auto">
+        <div className="w-full">
           <ActivitySchedulingClient />
         </div>
       </div>

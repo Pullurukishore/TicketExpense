@@ -139,7 +139,7 @@ export const getServicePerson = async (req: Request, res: Response) => {
 
 export const createServicePerson = async (req: ServicePersonRequest, res: Response) => {
   try {
-    const { name, email, phone, password, serviceZoneIds = [] } = req.body;
+    const { name, email, phone, password, serviceZoneIds = [], leadId } = req.body;
     // Validate input
     if (!email || !password || !phone) {
       return res.status(400).json({ error: 'Email, password, and phone number are required' });
@@ -151,12 +151,32 @@ export const createServicePerson = async (req: ServicePersonRequest, res: Respon
       return res.status(400).json({ error: 'Email already in use' });
     }
 
-    // Validate service zones if provided
-    if (serviceZoneIds.length > 0) {
-      const zones = await prisma.serviceZone.findMany({
-        where: { id: { in: serviceZoneIds } }
+    let finalZoneIds: number[] = Array.isArray(serviceZoneIds) ? [...serviceZoneIds] : [];
+    let resolvedZoneId: string | null = null;
+
+    if (leadId) {
+      const lead = await prisma.user.findUnique({
+        where: { id: parseInt(leadId) },
+        include: { serviceZones: true }
       });
-      if (zones.length !== serviceZoneIds.length) {
+      if (lead) {
+        if (lead.zoneId) resolvedZoneId = lead.zoneId;
+        const leadZoneIds = (lead.serviceZones || []).map((sz: any) => sz.serviceZoneId);
+        for (const zid of leadZoneIds) {
+          if (!finalZoneIds.includes(zid)) finalZoneIds.push(zid);
+        }
+        if (!resolvedZoneId && leadZoneIds[0]) resolvedZoneId = String(leadZoneIds[0]);
+      }
+    } else if (finalZoneIds[0]) {
+      resolvedZoneId = String(finalZoneIds[0]);
+    }
+
+    // Validate service zones if provided
+    if (finalZoneIds.length > 0) {
+      const zones = await prisma.serviceZone.findMany({
+        where: { id: { in: finalZoneIds } }
+      });
+      if (zones.length !== finalZoneIds.length) {
         return res.status(400).json({ error: 'One or more service zones are invalid' });
       }
     }
@@ -169,9 +189,10 @@ export const createServicePerson = async (req: ServicePersonRequest, res: Respon
         phone: phone || null, // Add phone field
         password: await hashPassword(password),
         role: 'SERVICE_PERSON',
+        zoneId: resolvedZoneId,
         tokenVersion: '0', // Initialize token version
-        serviceZones: serviceZoneIds.length > 0 ? {
-          create: serviceZoneIds.map((zoneId: number) => ({
+        serviceZones: finalZoneIds.length > 0 ? {
+          create: finalZoneIds.map((zoneId: number) => ({
             serviceZoneId: zoneId
           }))
         } : undefined
@@ -196,7 +217,7 @@ export const createServicePerson = async (req: ServicePersonRequest, res: Respon
 export const updateServicePerson = async (req: ServicePersonRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const { email, name, phone, password, serviceZoneIds } = req.body;
+    const { email, name, phone, password, serviceZoneIds, leadId } = req.body;
 
     // Check if service person exists
     const existingPerson = await prisma.user.findUnique({
@@ -215,12 +236,33 @@ export const updateServicePerson = async (req: ServicePersonRequest, res: Respon
       return res.status(400).json({ error: 'Phone number cannot be empty' });
     }
 
-    // Validate service zones if provided
-    if (serviceZoneIds && serviceZoneIds.length > 0) {
-      const zones = await prisma.serviceZone.findMany({
-        where: { id: { in: serviceZoneIds } }
+    let finalZoneIds = serviceZoneIds !== undefined ? [...serviceZoneIds] : undefined;
+    let resolvedZoneId: string | undefined = undefined;
+
+    if (leadId) {
+      const lead = await prisma.user.findUnique({
+        where: { id: parseInt(leadId) },
+        include: { serviceZones: true }
       });
-      if (zones.length !== serviceZoneIds.length) {
+      if (lead) {
+        if (lead.zoneId) resolvedZoneId = lead.zoneId;
+        const leadZoneIds = (lead.serviceZones || []).map((sz: any) => sz.serviceZoneId);
+        if (!finalZoneIds) finalZoneIds = [];
+        for (const zid of leadZoneIds) {
+          if (!finalZoneIds.includes(zid)) finalZoneIds.push(zid);
+        }
+        if (!resolvedZoneId && leadZoneIds[0]) resolvedZoneId = String(leadZoneIds[0]);
+      }
+    } else if (finalZoneIds && finalZoneIds[0]) {
+      resolvedZoneId = String(finalZoneIds[0]);
+    }
+
+    // Validate service zones if provided
+    if (finalZoneIds && finalZoneIds.length > 0) {
+      const zones = await prisma.serviceZone.findMany({
+        where: { id: { in: finalZoneIds } }
+      });
+      if (zones.length !== finalZoneIds.length) {
         return res.status(400).json({ error: 'One or more service zones are invalid' });
       }
     }
@@ -234,20 +276,23 @@ export const updateServicePerson = async (req: ServicePersonRequest, res: Respon
           ...(name !== undefined && { name: name || null }),
           ...(phone !== undefined && { phone: phone || null }),
           ...(password && { password: await hashPassword(password) }),
+          ...(resolvedZoneId !== undefined && { zoneId: resolvedZoneId }),
         }
       }),
       // Update service zone relationships
-      prisma.servicePersonZone.deleteMany({
-        where: { userId: Number(id) }
-      }),
-      ...(serviceZoneIds && serviceZoneIds.length > 0 ? [
-        prisma.servicePersonZone.createMany({
-          data: serviceZoneIds.map((zoneId: number) => ({
-            userId: Number(id),
-            serviceZoneId: zoneId
-          })),
-          skipDuplicates: true
-        })
+      ...(finalZoneIds !== undefined ? [
+        prisma.servicePersonZone.deleteMany({
+          where: { userId: Number(id) }
+        }),
+        ...(finalZoneIds.length > 0 ? [
+          prisma.servicePersonZone.createMany({
+            data: finalZoneIds.map((zoneId: number) => ({
+              userId: Number(id),
+              serviceZoneId: zoneId
+            })),
+            skipDuplicates: true
+          })
+        ] : [])
       ] : [])
     ]);
 

@@ -461,7 +461,7 @@ export default function ActivityScheduleDetailPageShared() {
             <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-black/10 rounded-full blur-3xl" />
           </div>
 
-          <div className="relative max-w-7xl mx-auto">
+          <div className="relative w-full">
             {/* Breadcrumb */}
             <div className="flex items-center gap-2 text-white/70 text-sm mb-6">
               <button
@@ -532,7 +532,7 @@ export default function ActivityScheduleDetailPageShared() {
 
       {/* Actions Bar */}
       <div className="bg-white border-b shadow-sm sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 md:px-8 py-3">
+        <div className="w-full px-4 md:px-8 py-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -607,7 +607,7 @@ export default function ActivityScheduleDetailPageShared() {
       </div>
 
       {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-4 md:px-8 py-8">
+      <div className="w-full px-4 md:px-8 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Left Column - Main Details */}
           <div className="lg:col-span-2 space-y-6">

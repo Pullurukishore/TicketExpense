@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/components/ui/use-toast';
 import { useRouter } from 'next/navigation';
+import api from '@/lib/api/axios';
 
 interface ServiceZone {
   id: number;
@@ -49,14 +50,7 @@ export function ServiceZoneActions({ zone }: ServiceZoneActionsProps) {
   const handleDeleteConfirm = async () => {
     setIsDeleting(true);
     try {
-      const response = await fetch(`/api/service-zones/${zone.id}`, {
-        method: 'DELETE',
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to delete service zone');
-      }
+      await api.delete(`/service-zones/${zone.id}`);
 
       toast({
         title: 'Success',
@@ -65,9 +59,15 @@ export function ServiceZoneActions({ zone }: ServiceZoneActionsProps) {
 
       router.refresh(); // Refresh the page to update the data
     } catch (error: any) {
+      const errorMsg =
+        error.response?.data?.error ||
+        error.response?.data?.message ||
+        error.message ||
+        'Failed to delete service zone';
+
       toast({
         title: 'Error',
-        description: error.message || 'Failed to delete service zone',
+        description: errorMsg,
         variant: 'destructive',
       });
     } finally {

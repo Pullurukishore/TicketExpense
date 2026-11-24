@@ -6,6 +6,7 @@ export interface GPSLocation {
   timestamp?: Date;
   isAccurate?: boolean;
   accuracyLevel?: 'excellent' | 'good' | 'fair' | 'poor';
+  source?: 'gps' | 'network' | 'manual' | 'qr_code' | 'site_checkin';
 }
 
 export interface LocationResult {
@@ -28,74 +29,89 @@ class LocationService {
   private watchId: number | null = null;
 
   /**
-   * Get current GPS location with enhanced accuracy and validation
+   * Get current GPS location with smart fallback:
+   * 1. High Accuracy (satellite GPS) with short timeout (5-7s)
+   * 2. Low Accuracy (Wi-Fi + Cell tower triangulation) fallback (instant indoors)
+   * 3. Cached fallback for zero coverage
    */
   async getCurrentLocation(options: LocationOptions = {}): Promise<GPSLocation> {
     const {
       enableHighAccuracy = true,
-      timeout = 15000, // Reduced timeout for faster response
-      maximumAge = 0, // No cache by default for fresh location
-      retryAttempts = 3,
-      accuracyThreshold = 50, // Stricter 50m threshold for better accuracy
-      requireAccuracy = false // Don't require accuracy by default
+      timeout = 6000, // 6 seconds for satellite before falling back to network
+      maximumAge = 30000, // Accept up to 30-second cached location
+      retryAttempts = 2,
+      accuracyThreshold = 50,
+      requireAccuracy = false
     } = options;
 
-    for (let attempt = 1; attempt <= retryAttempts; attempt++) {
-      try {
-        const position = await new Promise<GeolocationPosition>((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(
-            resolve,
-            reject,
-            {
-              enableHighAccuracy,
-              timeout,
-              maximumAge
-            }
-          );
-        });
-
-        const location: GPSLocation = {
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-          accuracy: position.coords.accuracy,
-          timestamp: new Date(position.timestamp),
-          isAccurate: this.isLocationAccurate({ 
-            latitude: position.coords.latitude, 
-            longitude: position.coords.longitude, 
-            accuracy: position.coords.accuracy 
-          }, accuracyThreshold),
-          accuracyLevel: this.getAccuracyLevel(position.coords.accuracy || 999999)
-        };
-
-        // Check if accuracy meets requirements
-        if (requireAccuracy && !location.isAccurate) {
-          if (attempt < retryAttempts) {
-            continue; // Try again for better accuracy
-          } else {
-            throw new Error(`GPS accuracy too poor: ±${Math.round(location.accuracy || 0)}m. Required: ±${accuracyThreshold}m or better.`);
-          }
-        }
-        
-        // Provide accuracy feedback
-        if (location.accuracy && location.accuracy > 100) {
-          } else if (location.accuracy && location.accuracy <= 10) {
-          }
-
-        // Cache the location
-        this.lastKnownLocation = location;
-        
-        return location;
-      } catch (error) {
-        if (attempt === retryAttempts) {
-          throw new Error(`Failed to get location after ${retryAttempts} attempts: ${error}`);
-        }
-        
-        // Wait before retry (exponential backoff)
-        await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+    if (!navigator.geolocation) {
+      if (this.lastKnownLocation) {
+        return { ...this.lastKnownLocation, source: 'network' };
       }
+      throw new Error('Geolocation is not supported by your device/browser');
     }
 
-    throw new Error('Failed to get location');
+    // Helper promise
+    const tryPosition = (highAccuracy: boolean, timeLimit: number, maxAge: number): Promise<GeolocationPosition> => {
+      return new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: highAccuracy,
+          timeout: timeLimit,
+          maximumAge: maxAge
+        });
+      });
+    };
+
+    // Step 1: Try high accuracy GPS
+    try {
+      const position = await tryPosition(enableHighAccuracy, timeout, maximumAge);
+      const loc = this.buildLocationObject(position, 'gps', accuracyThreshold);
+      this.lastKnownLocation = loc;
+      return loc;
+    } catch (gpsError) {
+      console.warn('[LocationService] High accuracy GPS failed or timed out. Falling back to Wi-Fi/Cell network location...', gpsError);
+    }
+
+    // Step 2: Fallback to Network Geolocation (Wi-Fi / Cell tower) - perfect for indoors/basements
+    try {
+      const networkPos = await tryPosition(false, 8000, 120000);
+      const loc = this.buildLocationObject(networkPos, 'network', accuracyThreshold);
+      this.lastKnownLocation = loc;
+      return loc;
+    } catch (networkError) {
+      console.warn('[LocationService] Network geolocation failed:', networkError);
+    }
+
+    // Step 3: Last known cached location if available
+    if (this.lastKnownLocation) {
+      return {
+        ...this.lastKnownLocation,
+        timestamp: new Date(),
+        source: 'network'
+      };
+    }
+
+    throw new Error('Unable to retrieve location via GPS or Network. Please select manual site or scan site QR code.');
+  }
+
+  private buildLocationObject(
+    position: GeolocationPosition,
+    source: 'gps' | 'network',
+    accuracyThreshold: number
+  ): GPSLocation {
+    return {
+      latitude: position.coords.latitude,
+      longitude: position.coords.longitude,
+      accuracy: position.coords.accuracy,
+      timestamp: new Date(position.timestamp),
+      source,
+      isAccurate: this.isLocationAccurate({
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        accuracy: position.coords.accuracy
+      }, accuracyThreshold),
+      accuracyLevel: this.getAccuracyLevel(position.coords.accuracy || 999999)
+    };
   }
 
   /**
