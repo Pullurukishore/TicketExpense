@@ -212,8 +212,8 @@ export default function ServicePersonTicketDetailPage() {
         <div className="flex items-center gap-3">
           <StatusBadge status={ticket.status} />
           <PriorityBadge priority={ticket.priority} />
-          <Link href={`/expenses/new?ticketId=${ticket.id}`}>
-            <Button variant="outline" className="border-indigo-500/40 text-indigo-400 hover:bg-indigo-500/10">
+          <Link href={`/expenses/new?ticketNo=${encodeURIComponent(ticket.ticketNumber || ticket.id)}&customer=${encodeURIComponent(ticket.customer?.companyName || '')}&machineNo=${encodeURIComponent(ticket.asset?.serialNumber || '')}&location=${encodeURIComponent(ticket.customer?.address || ticket.customer?.city || '')}`}>
+            <Button variant="outline" className="border-indigo-500/40 text-indigo-400 hover:bg-indigo-500/10 font-semibold">
               <Receipt className="h-4 w-4 mr-2" />
               Claim Expense
             </Button>

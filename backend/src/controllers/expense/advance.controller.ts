@@ -8,14 +8,38 @@ export async function getAdvances(req: any, res: Response) {
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
-    const { status, page = 1, limit = 20, ticketId } = req.query as any;
+    const { status, page = 1, limit = 20, ticketId, scope } = req.query as any;
     const skip = (parseInt(page) - 1) * parseInt(limit);
+    const isExplicitAll = scope === 'all' || req.query.all === 'true';
 
     let where: any = {};
     if (ticketId) where.ticketId = parseInt(ticketId);
 
-    if (user.role === 'SERVICE_PERSON') {
+    if (user.role === 'SERVICE_PERSON' || (!isExplicitAll && user.role !== 'ADMIN' && user.role !== 'ZONE_MANAGER' && user.role !== 'ZONE_USER' && user.role !== 'LEAD')) {
       where.requestedBy = user.id;
+    } else if (user.role === 'ZONE_MANAGER' || user.role === 'ZONE_USER' || user.role === 'LEAD') {
+      const userZones = await (prisma as any).servicePersonZone.findMany({
+        where: { userId: user.id },
+        select: { serviceZoneId: true },
+      });
+      const assignedZoneIds = userZones.map((z: any) => z.serviceZoneId);
+      if (user.zoneId && !isNaN(parseInt(user.zoneId))) {
+        assignedZoneIds.push(parseInt(user.zoneId));
+      }
+
+      if (assignedZoneIds.length > 0) {
+        const teamUsers = await (prisma as any).servicePersonZone.findMany({
+          where: { serviceZoneId: { in: assignedZoneIds } },
+          select: { userId: true },
+        });
+        const teamUserIds = teamUsers.map((t: any) => t.userId);
+        teamUserIds.push(user.id);
+
+        where.OR = [
+          { requestedBy: { in: teamUserIds } },
+          { ticket: { serviceZoneId: { in: assignedZoneIds } } },
+        ];
+      }
     }
 
     if (status) {

@@ -20,18 +20,10 @@ const allModules: ModuleCard[] = [
   {
     id: 'fsm',
     title: 'Field Service',
-    subtitle: 'Management',
-    description: 'Tickets, service personnel & customer assets',
+    subtitle: 'Tickets & Operations',
+    description: 'Tickets, service personnel, visits & customer assets',
     icon: <Wrench className="w-6 h-6" />,
     color: '#E17F70',
-  },
-  {
-    id: 'finance',
-    title: 'Finance',
-    subtitle: 'Accounts & Analytics',
-    description: 'Invoices, payments & financial reports',
-    icon: <Banknote className="w-6 h-6" />,
-    color: '#CE9F6B',
   },
   {
     id: 'expenses',
@@ -40,6 +32,14 @@ const allModules: ModuleCard[] = [
     description: 'Travel claims, daily allowances, approvals & POSO reports',
     icon: <Receipt className="w-6 h-6" />,
     color: '#6366F1',
+  },
+  {
+    id: 'finance',
+    title: 'Finance',
+    subtitle: 'Accounts & Analytics',
+    description: 'Invoices, payments & financial reports',
+    icon: <Banknote className="w-6 h-6" />,
+    color: '#CE9F6B',
   }
 ];
 
@@ -68,13 +68,6 @@ export default function ModuleSelectPage() {
       return () => clearTimeout(timer);
     }
     
-    if (user.role === 'SERVICE_PERSON') {
-      localStorage.setItem('selectedModule', 'fsm');
-      localStorage.setItem('selectedSubModule', 'tickets');
-      router.push('/service-person/dashboard');
-      return;
-    }
-    
     const accessible = allModules.filter(m => hasModuleAccess(user, m.id));
     setAvailableModules(accessible);
     setInitialized(true);
@@ -82,14 +75,31 @@ export default function ModuleSelectPage() {
     if (accessible.length === 1) handleModuleSelect(accessible[0].id);
   }, [user, router, mounted, isLoading]);
 
+  const getFsmDashboardPath = () => {
+    switch (user?.role) {
+      case 'ADMIN': return '/admin/dashboard';
+      case 'ZONE_USER': return '/zone/dashboard';
+      case 'ZONE_MANAGER': return '/zone/dashboard';
+      case 'EXPERT_HELPDESK': return '/expert/dashboard';
+      case 'SERVICE_PERSON': return '/service-person/dashboard';
+      case 'EXTERNAL_USER': return '/external/tickets';
+      default: return '/admin/dashboard';
+    }
+  };
+
   const handleModuleSelect = (moduleId: ModuleType) => {
     setSelectedModule(moduleId);
-    if (typeof window !== 'undefined') localStorage.setItem('selectedModule', moduleId);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('selectedModule', moduleId);
+      if (moduleId === 'fsm') {
+        localStorage.setItem('selectedSubModule', 'tickets');
+      }
+    }
     
     // Minimal delay for UI feedback, then redirect immediately
     const delay = availableModules.length === 1 ? 0 : 100;
     setTimeout(() => {
-      if (moduleId === 'fsm') router.push('/fsm/select');
+      if (moduleId === 'fsm') router.push(getFsmDashboardPath());
       else if (moduleId === 'finance') router.push('/finance/select');
       else if (moduleId === 'expenses') router.push('/expenses');
     }, delay);

@@ -1,0 +1,807 @@
+/* ==========================================================================
+   RYDOO DESIGN SYSTEM — ADVANCE CREATION PAGE
+   Full page width desktop layout with Rydoo enterprise design & mobile support
+   ========================================================================== */
+
+.pageWrapper {
+  min-height: 100vh;
+  background-color: #f4f5f8;
+  padding: 20px 28px 60px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  color: #1e293b;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Top Navigation Bar */
+.topNav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+  width: 100%;
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 6px 0;
+  transition: color 0.15s ease;
+}
+
+.backBtn:hover {
+  color: #1e293b;
+}
+
+/* Top Nav Right Meta */
+.topNavRight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.claimStatusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+/* Main Full-Width Form Container */
+.layoutGrid {
+  width: 100%;
+  margin: 0;
+}
+
+.formCard {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  padding: 32px 36px 36px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.formHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #f2f4f7;
+}
+
+.formTitle {
+  font-size: 22px;
+  font-weight: 600;
+  color: #101828;
+  margin: 0 0 4px;
+  letter-spacing: -0.01em;
+}
+
+.formSubtitle {
+  font-size: 13px;
+  color: #64748b;
+  margin: 0;
+}
+
+/* Header Live Summary Pill */
+.headerSummaryPill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  padding: 8px 18px;
+  border-radius: 20px;
+}
+
+.reimbursableBadge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #4f46e5;
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  padding: 2px 8px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.headerTotalBox {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.headerTotalLabel {
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748b;
+}
+
+.headerAmountVal {
+  font-size: 18px;
+  font-weight: 700;
+  color: #059669;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Error Alert */
+.errorAlert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 16px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  color: #b91c1c;
+  font-size: 13px;
+  margin-bottom: 24px;
+}
+
+.errorAlert svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* ==========================================================================
+   FORM SECTIONS
+   ========================================================================== */
+.formSection {
+  margin-bottom: 24px;
+}
+
+.formSectionDivider {
+  height: 1px;
+  background: #e2e8f0;
+  margin: 32px 0 28px;
+}
+
+.formSectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.formSectionHeaderLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sectionNumberBadge {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #2c2560;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+  box-shadow: 0 2px 4px rgba(44, 37, 96, 0.2);
+}
+
+.sectionTitle {
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 2px;
+  letter-spacing: -0.01em;
+}
+
+.sectionSubtitle {
+  font-size: 12px;
+  color: #64748b;
+  margin: 0;
+}
+
+/* Rydoo Row Layout: Label on Left (220px), Input on Right Full Width */
+.formRow {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  align-items: start;
+  gap: 28px;
+  margin-bottom: 22px;
+}
+
+.labelCol {
+  padding-top: 10px;
+}
+
+.fieldLabel {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: #344054;
+  line-height: 1.2;
+}
+
+.fieldSublabel {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: #98a2b3;
+  margin-top: 3px;
+}
+
+.requiredStar {
+  color: #ef4444;
+  font-weight: 700;
+  font-size: 14px;
+  margin-left: 3px;
+  display: inline-block;
+  vertical-align: baseline;
+  user-select: none;
+}
+
+.inputCol {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Standard Rydoo Inputs */
+.textInput {
+  width: 100%;
+  height: 42px;
+  padding: 8px 14px;
+  background: #ffffff;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  font-size: 14px;
+  color: #101828;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  box-sizing: border-box;
+}
+
+.textInput:focus {
+  border-color: #2c2560;
+  box-shadow: 0 0 0 3px rgba(44, 37, 96, 0.12);
+}
+
+.textInput::placeholder {
+  color: #94a3b8;
+}
+
+.dateInput {
+  width: 100%;
+  height: 42px;
+  padding: 8px 14px;
+  background: #ffffff;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  font-size: 14px;
+  color: #101828;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  box-sizing: border-box;
+}
+
+.dateInput:focus {
+  border-color: #2c2560;
+  box-shadow: 0 0 0 3px rgba(44, 37, 96, 0.12);
+}
+
+/* Custom Select Component matching Expense New Page */
+.selectWrapper {
+  position: relative;
+  width: 100%;
+}
+
+.selectWrapper::after {
+  content: '';
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid #64748b;
+  border-bottom: 2px solid #64748b;
+  transform: translateY(-65%) rotate(45deg);
+  pointer-events: none;
+  transition: border-color 0.15s ease;
+}
+
+.selectWrapper:focus-within::after {
+  border-color: #2c2560;
+}
+
+.selectInput {
+  width: 100%;
+  height: 42px;
+  padding: 8px 38px 8px 14px;
+  background: #ffffff;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #101828;
+  outline: none;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  box-sizing: border-box;
+}
+
+.selectInput:focus {
+  border-color: #2c2560;
+  box-shadow: 0 0 0 3px rgba(44, 37, 96, 0.12);
+}
+
+
+.textareaInput {
+  width: 100%;
+  min-height: 84px;
+  padding: 10px 14px;
+  background: #ffffff;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  font-size: 14px;
+  font-family: inherit;
+  color: #101828;
+  outline: none;
+  resize: vertical;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  box-sizing: border-box;
+}
+
+.textareaInput:focus {
+  border-color: #2c2560;
+  box-shadow: 0 0 0 3px rgba(44, 37, 96, 0.12);
+}
+
+.textareaInput::placeholder {
+  color: #94a3b8;
+}
+
+/* Amount Input Wrapper */
+.amountInputWrapper {
+  position: relative;
+  width: 100%;
+}
+
+.amountCurrencyPrefix {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 16px;
+  font-weight: 700;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.amountInputField {
+  width: 100%;
+  height: 48px;
+  padding: 8px 14px 8px 34px;
+  background: #ffffff;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f172a;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  box-sizing: border-box;
+}
+
+.amountInputField:focus {
+  border-color: #2c2560;
+  box-shadow: 0 0 0 3px rgba(44, 37, 96, 0.12);
+}
+
+.amountInputField::placeholder {
+  color: #cbd5e1;
+  font-weight: 400;
+}
+
+/* Quick Amount Pills */
+.quickAmountsRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.quickAmountBtn {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.quickAmountBtn:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+.quickAmountBtnActive {
+  background: #2c2560;
+  border-color: #2c2560;
+  color: #ffffff;
+}
+
+/* Quick Purpose Suggestion Chips */
+.purposeChipsRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.purposeChipLabel {
+  font-size: 11px;
+  font-weight: 600;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-right: 2px;
+}
+
+.purposeChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.purposeChip:hover {
+  background: #e0e7ff;
+  border-color: #c7d2fe;
+  color: #3730a3;
+}
+
+.inputError {
+  border-color: #ef4444 !important;
+  background-color: #fffbfa !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15) !important;
+}
+
+.fieldErrorText {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #ef4444;
+  font-size: 12px;
+  font-weight: 500;
+  margin-top: 6px;
+  animation: fadeIn 0.2s ease-in-out;
+}
+
+/* Bottom Action Buttons (Rydoo Signature) */
+.formActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.submitBtn {
+  background: #2c2560;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  padding: 10px 28px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: background-color 0.15s ease;
+  min-width: 140px;
+  justify-content: center;
+}
+
+.submitBtn:hover {
+  background: #211c49;
+}
+
+.submitBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.saveBtn {
+  background: #f59e0b;
+  color: #ffffff;
+  border: 1px solid #d97706;
+  border-radius: 6px;
+  padding: 10px 22px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(245, 158, 11, 0.25);
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+}
+
+.saveBtn:hover {
+  background: #d97706;
+  border-color: #b45309;
+  box-shadow: 0 2px 6px rgba(217, 119, 6, 0.35);
+}
+
+.saveBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cancelBtn {
+  background: transparent;
+  color: #475569;
+  border: none;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.cancelBtn:hover {
+  color: #1e293b;
+}
+
+/* Sticky Mobile Floating Action Bar */
+.stickyMobileBar {
+  display: none;
+}
+
+/* ==========================================================================
+   MOBILE & TABLET RESPONSIVE STYLES
+   ========================================================================== */
+@media (max-width: 768px) {
+  .pageWrapper {
+    padding: 12px 12px 90px;
+  }
+
+  .formCard {
+    padding: 18px 14px 22px;
+    border-radius: 8px;
+  }
+
+  .formHeader {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+  }
+
+  .formTitle {
+    font-size: 18px;
+  }
+
+  .formSubtitle {
+    font-size: 12px;
+  }
+
+  .headerSummaryPill {
+    width: 100%;
+    justify-content: space-between;
+    box-sizing: border-box;
+    padding: 8px 12px;
+  }
+
+  .formSection {
+    margin-bottom: 20px;
+  }
+
+  .formSectionHeader {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .sectionTitle {
+    font-size: 15px;
+  }
+
+  /* Form Rows (Label stacked cleanly on top of Input) */
+  .formRow {
+    grid-template-columns: 1fr;
+    gap: 4px;
+    margin-bottom: 14px;
+  }
+
+  .labelCol {
+    padding-top: 0;
+  }
+
+  .fieldLabel {
+    font-size: 13.5px;
+    line-height: 1.3;
+  }
+
+  .fieldSublabel {
+    font-size: 11.5px;
+    margin-top: 1px;
+    margin-bottom: 4px;
+  }
+
+  /* Prevent automatic iOS Safari input zoom by ensuring minimum 16px */
+  .textInput,
+  .selectInput,
+  .dateInput,
+  .textareaInput,
+  .amountInputField {
+    font-size: 16px !important;
+    height: 42px;
+    box-sizing: border-box;
+  }
+
+  .amountInputField {
+    height: 46px;
+  }
+
+  /* Form Actions on Mobile */
+  .formActions {
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 20px;
+  }
+
+  .submitBtn,
+  .saveBtn,
+  .cancelBtn {
+    width: 100%;
+    justify-content: center;
+    padding: 12px 14px;
+    font-size: 14px;
+    border-radius: 8px;
+  }
+
+  /* Sticky Mobile Floating Action Bar */
+  .stickyMobileBar {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-top: 1px solid #e2e8f0;
+    padding: 10px 14px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    z-index: 999;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.08);
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    box-sizing: border-box;
+  }
+
+  .stickyMobileTotal {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .stickyTotalLabel {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #64748b;
+    letter-spacing: 0.04em;
+  }
+
+  .stickyTotalVal {
+    font-size: 16px;
+    font-weight: 900;
+    color: #101828;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .stickyMobileBtns {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .stickyDraftBtn {
+    padding: 8px 12px;
+    background: #f59e0b;
+    border: 1px solid #d97706;
+    border-radius: 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #ffffff;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(245, 158, 11, 0.25);
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+
+  .stickyDraftBtn:hover {
+    background: #d97706;
+  }
+
+  .stickySubmitBtn {
+    padding: 8px 14px;
+    background: linear-gradient(135deg, #2c2560, #3d348b);
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(44, 37, 96, 0.4);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 380px) {
+  .headerSummaryPill {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .stickyTotalVal {
+    font-size: 14px;
+  }
+
+  .stickyDraftBtn {
+    padding: 7px 9px;
+    font-size: 11.5px;
+  }
+
+  .stickySubmitBtn {
+    padding: 7px 11px;
+    font-size: 11.5px;
+  }
+}

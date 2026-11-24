@@ -727,15 +727,6 @@ export type SubModule = 'tickets' | 'offers' | 'contracts' | null;
 // Admin Tickets Navigation (flattened - no submenus)
 export const adminTicketsNavigation: NavItem[] = [
   {
-    title: "AI Intelligence",
-    href: "/admin/ticket-insights",
-    icon: Brain,
-    roles: [UserRole.ADMIN],
-    iconColor: "text-[#9E3B47]",
-    iconBgColor: "bg-[#9E3B47]/10",
-    badge: "AI"
-  },
-  {
     title: "Dashboard",
     href: "/admin/dashboard",
     icon: LayoutDashboard,

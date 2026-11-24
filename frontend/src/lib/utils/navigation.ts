@@ -6,51 +6,14 @@ export function getRoleBasedRedirect(
   arRole?: FinanceRole | string | null,
   vendorRole?: FinanceRole | string | null
 ): string {
-  // If user has both FSM and Finance roles, let them choose via module-select
-  if (role && financeRole && Object.values(UserRole).includes(role as UserRole)) {
-    return '/module-select';
+  // External customer users only access their external tickets portal
+  if (role === UserRole.EXTERNAL_USER) {
+    return '/external/tickets';
   }
 
-  // If user only has a finance role
-  if (financeRole && (!role || !Object.values(UserRole).includes(role as UserRole))) {
-    if (financeRole === 'FINANCE_ADMIN') {
-      return '/finance/select';
-    }
-    
-    // Both accessible
-    if (arRole && vendorRole) {
-      return '/finance/select';
-    }
-    // Only AR accessible
-    if (arRole && !vendorRole) {
-      return '/finance/ar/dashboard';
-    }
-    // Only Vendor accessible
-    if (vendorRole && !arRole) {
-      return '/finance/bank-accounts';
-    }
-    // Finance Approver fallback logic (if roles not fully configured)
-    if (financeRole === FinanceRole.FINANCE_APPROVER) {
-      return '/finance/bank-accounts/payment-batches';
-    }
-    return '/finance/select';
-  }
-
-  switch (role) {
-    case UserRole.SERVICE_PERSON:
-      return '/service-person/dashboard';
-    case UserRole.EXTERNAL_USER:
-      return '/external/tickets';
-    case UserRole.ADMIN:
-    case UserRole.ZONE_MANAGER:
-    case UserRole.ZONE_USER:
-    case UserRole.EXPERT_HELPDESK:
-      return '/fsm/select';
-    default:
-      // Fallback: if we have any finance role, go to finance select
-      if (financeRole) return '/finance/select';
-      return '/module-select';
-  }
+  // All internal users have access to multiple modules (Field Service, Finance, Expenses).
+  // The central module selector is the correct landing point.
+  return '/module-select';
 }
 
 export function isRouteAccessible(
@@ -75,7 +38,17 @@ export function isRouteAccessible(
   if (!normalizedUserRole && !normalizedFinanceRole) return false;
 
   // Common routes accessible to all authenticated users
-  const commonAuthenticatedRoutes = ['/module-select', '/fsm', '/finance', '/pin-access'];
+  const commonAuthenticatedRoutes = [
+    '/module-select',
+    '/fsm',
+    '/finance',
+    '/pin-access',
+    '/expenses',
+    '/api/expenses',
+    '/api/advances',
+    '/api/expense-approvals',
+    '/api/expense-reports'
+  ];
   if (commonAuthenticatedRoutes.some(prefix => route.startsWith(prefix))) {
     // Specifically block FINANCE_APPROVER from AR routes
     if (normalizedFinanceRole === 'FINANCE_APPROVER' && route.startsWith('/finance/ar')) {

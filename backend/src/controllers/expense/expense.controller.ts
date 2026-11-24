@@ -32,7 +32,7 @@ export async function getExpenses(req: any, res: Response) {
 
     if (status) {
       if (status === 'DRAFT') {
-        if (user.role === 'ADMIN' || user.role === 'ZONE_MANAGER') {
+        if (user.role === 'ADMIN' || user.role === 'ZONE_MANAGER' || user.role === 'ZONE_USER' || user.role === 'LEAD') {
           return res.json({ expenses: [], total: 0 });
         }
         where.submittedBy = user.id;
@@ -43,7 +43,7 @@ export async function getExpenses(req: any, res: Response) {
           where.submittedBy = user.id;
         } else if (user.role === 'ADMIN') {
           where.status = { not: 'DRAFT' };
-        } else if (user.role === 'ZONE_MANAGER' || user.role === 'ZONE_USER') {
+        } else if (user.role === 'ZONE_MANAGER' || user.role === 'ZONE_USER' || user.role === 'LEAD') {
           where.status = { not: 'DRAFT' };
         }
       }
@@ -52,6 +52,31 @@ export async function getExpenses(req: any, res: Response) {
         where.submittedBy = user.id;
       } else {
         where.status = { not: 'DRAFT' };
+      }
+    }
+
+    if ((user.role === 'ZONE_MANAGER' || user.role === 'ZONE_USER' || user.role === 'LEAD') && isExplicitAll) {
+      const userZones = await (prisma as any).servicePersonZone.findMany({
+        where: { userId: user.id },
+        select: { serviceZoneId: true },
+      });
+      const assignedZoneIds = userZones.map((z: any) => z.serviceZoneId);
+      if (user.zoneId && !isNaN(parseInt(user.zoneId))) {
+        assignedZoneIds.push(parseInt(user.zoneId));
+      }
+
+      if (assignedZoneIds.length > 0) {
+        const teamUsers = await (prisma as any).servicePersonZone.findMany({
+          where: { serviceZoneId: { in: assignedZoneIds } },
+          select: { userId: true },
+        });
+        const teamUserIds = teamUsers.map((t: any) => t.userId);
+        teamUserIds.push(user.id);
+
+        where.OR = [
+          { submittedBy: { in: teamUserIds } },
+          { ticket: { serviceZoneId: { in: assignedZoneIds } } },
+        ];
       }
     }
 
@@ -175,6 +200,32 @@ export async function createExpense(req: any, res: Response) {
 
     const claimNumber = await generateClaimNumber();
 
+    let resolvedTicketId = ticketId ? parseInt(ticketId) : null;
+    let resolvedCustomerId = customerId ? parseInt(customerId) : null;
+    let resolvedAssetId = assetId ? parseInt(assetId) : null;
+    let resolvedZone = zone;
+
+    if (!resolvedTicketId && ticketNo) {
+      try {
+        const parsedInt = parseInt(ticketNo);
+        const matchedTicket = await (prisma as any).ticket.findFirst({
+          where: {
+            OR: [
+              { ticketNumber: ticketNo },
+              ...(isNaN(parsedInt) ? [] : [{ id: parsedInt }])
+            ]
+          },
+          include: { customer: true, asset: true, serviceZone: true }
+        });
+        if (matchedTicket) {
+          resolvedTicketId = matchedTicket.id;
+          if (!resolvedCustomerId && matchedTicket.customerId) resolvedCustomerId = matchedTicket.customerId;
+          if (!resolvedAssetId && matchedTicket.assetId) resolvedAssetId = matchedTicket.assetId;
+          if (!resolvedZone && matchedTicket.serviceZone?.zoneName) resolvedZone = matchedTicket.serviceZone.zoneName;
+        }
+      } catch (e) {}
+    }
+
     const claim = await (prisma as any).expenseClaim.create({
       data: {
         claimNumber,
@@ -184,13 +235,13 @@ export async function createExpense(req: any, res: Response) {
         status: 'DRAFT',
         purpose,
         poSoNo,
-        zone,
+        zone: resolvedZone,
         location: effectiveLocation,
         customer,
         ticketNo,
-        ticketId: ticketId ? parseInt(ticketId) : null,
-        customerId: customerId ? parseInt(customerId) : null,
-        assetId: assetId ? parseInt(assetId) : null,
+        ticketId: resolvedTicketId,
+        customerId: resolvedCustomerId,
+        assetId: resolvedAssetId,
         machineNo,
         receipts: effectiveReceipts,
         items: {

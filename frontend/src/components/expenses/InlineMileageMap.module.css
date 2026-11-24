@@ -1,0 +1,573 @@
+/* ==========================================================================
+   RYDOO INLINE MILEAGE MAP COMPONENT
+   Embedded map route picker exactly matching Rydoo's Add Mileage UI
+   ========================================================================== */
+
+.mileageCard {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 20px 24px;
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  box-sizing: border-box;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.inputGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.inputLabel {
+  font-size: 13px;
+  font-weight: 600;
+  color: #344054;
+}
+
+.requiredStar {
+  color: #ef4444;
+  font-weight: 700;
+  font-size: 13px;
+  margin-left: 3px;
+  display: inline-block;
+  user-select: none;
+}
+
+.autocompleteWrapper {
+  width: 100%;
+}
+
+.optionsRow {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 4px 0;
+}
+
+.swapBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: #f8fafc;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.swapBtn:hover {
+  background: #f1f5f9;
+  color: #1e293b;
+  border-color: #94a3b8;
+}
+
+.roundTripLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #344054;
+  cursor: pointer;
+  user-select: none;
+}
+
+.checkboxInput {
+  width: 16px;
+  height: 16px;
+  accent-color: #2c2560;
+  cursor: pointer;
+}
+
+.routingStatus {
+  font-size: 12px;
+  color: #2563eb;
+  font-weight: 500;
+  animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* Embedded Mapbox Map Frame */
+.mapFrameWrapper {
+  position: relative;
+  width: 100%;
+  height: 350px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #d0d5dd;
+  background: #f1f5f9;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.mapCanvas {
+  width: 100%;
+  height: 100%;
+}
+
+.mapHelpBadge {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(4px);
+  border: 1px solid #e2e8f0;
+  padding: 4px 10px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #475569;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* Route Dropdown & Distance Inputs */
+.routeSelect,
+.distanceInput {
+  width: 100%;
+  height: 42px;
+  padding: 8px 14px;
+  background: #ffffff;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  font-size: 14px;
+  color: #101828;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.routeSelect:focus,
+.distanceInput:focus {
+  border-color: #2c2560;
+  box-shadow: 0 0 0 3px rgba(44, 37, 96, 0.12);
+}
+
+/* Alternative Route Selection Chips */
+.routeHeaderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.routeCountBadge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #2563eb;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 2px 7px;
+  border-radius: 12px;
+}
+
+.routeChipsList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.routeChip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+
+.routeChip:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.routeChipActive {
+  background: #f0f7ff;
+  border-color: #2563eb;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12);
+}
+
+.routeChipLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.routeChipRadio {
+  width: 16px;
+  height: 16px;
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+.routeChipTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.routeChipActive .routeChipTitle {
+  color: #1d4ed8;
+}
+
+.routeChipMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.routeChipStats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: right;
+}
+
+.routeChipDistance {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.routeChipDuration {
+  font-size: 12px;
+  color: #64748b;
+}
+
+/* Intermediate Stops (Via Points) */
+.stopsContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.stopRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  padding: 10px 12px;
+  transition: border-color 0.15s;
+}
+
+.stopRow:hover {
+  border-color: #94a3b8;
+}
+
+.stopBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffffff;
+  background: #2563eb;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.25);
+}
+
+.stopRemoveBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: #ef4444;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: background 0.15s;
+}
+
+.stopRemoveBtn:hover {
+  background: #fee2e2;
+}
+
+.addStopBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  background: #f8fafc;
+  border: 1px dashed #94a3b8;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #3b82f6;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  margin: 2px 0;
+}
+
+.addStopBtn:hover {
+  background: #eff6ff;
+  border-color: #3b82f6;
+}
+
+/* Detour & Manual Distance Help Hint */
+.detourHint {
+  font-size: 12px;
+  color: #64748b;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.45;
+  background: #f8fafc;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+}
+
+/* Estimated Total Row */
+.estimatedTotalRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 14px;
+  border-top: 1px solid #f2f4f7;
+  margin-top: 4px;
+}
+
+.estimatedTotalText {
+  font-size: 15px;
+  color: #344054;
+}
+
+.estimatedTotalText strong {
+  font-size: 18px;
+  font-weight: 700;
+  color: #101828;
+}
+
+.rateBadge {
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748b;
+  background: #f8fafc;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid #e2e8f0;
+}
+
+/* Input Header Row with Pick on Map button */
+.inputLabelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.inputLabelLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pinBadgeA,
+.pinBadgeB {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+}
+
+.pinBadgeA {
+  background: #16a34a;
+}
+
+.pinBadgeB {
+  background: #dc2626;
+}
+
+.pickOnMapBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pickOnMapBtn:hover {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #1e293b;
+}
+
+.pickOnMapBtnActiveA {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #166534;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.15);
+}
+
+.pickOnMapBtnActiveB {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.15);
+}
+
+/* Map Target Selector Bar */
+.targetSelectorBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  padding: 6px 10px;
+  margin-top: 4px;
+}
+
+.targetSelectorLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.targetButtonsGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.targetBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.targetBtn:hover {
+  background: #f1f5f9;
+}
+
+.targetBtnActiveA {
+  background: #16a34a;
+  border-color: #15803d;
+  color: #ffffff;
+  box-shadow: 0 2px 5px rgba(22, 163, 74, 0.3);
+}
+
+.targetBtnActiveB {
+  background: #dc2626;
+  border-color: #b91c1c;
+  color: #ffffff;
+  box-shadow: 0 2px 5px rgba(220, 38, 38, 0.3);
+}
+
+.targetBtnDotA,
+.targetBtnDotB {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Rydoo Pin Markers */
+.markerPinA,
+.markerPinB {
+  transform: translate(-50%, -50%);
+  cursor: grab;
+}
+
+.markerPinA:active,
+.markerPinB:active {
+  cursor: grabbing;
+}
+
+@media (max-width: 680px) {
+  .mileageCard {
+    padding: 14px 12px;
+  }
+
+  .mapFrameWrapper {
+    height: 260px;
+  }
+
+  .targetSelectorBar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .targetButtonsGroup {
+    width: 100%;
+  }
+
+  .targetBtn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .estimatedTotalRow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+}

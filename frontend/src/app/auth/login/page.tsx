@@ -48,7 +48,8 @@ export default function LoginPage() {
   const callbackUrl = searchParams.get('callbackUrl');
   const moduleLabels: Record<string, string> = {
     fsm: 'Field Service Management',
-    finance: 'Finance'
+    finance: 'Finance',
+    expenses: 'Expenses'
   };
 
   const getModuleBasedRedirect = (): string => {
@@ -57,9 +58,8 @@ export default function LoginPage() {
       return callbackUrl;
     }
 
-    const selectedModule = moduleParam || localStorage.getItem('selectedModule');
-    if (selectedModule === 'finance') return '/finance/select';
-    if (selectedModule === 'fsm') return '/fsm/select';
+    if (moduleParam === 'finance') return '/finance/select';
+    if (moduleParam === 'expenses') return '/expenses';
 
     // Fall back to role-based redirection which respects module access
     return getRoleBasedRedirect(user?.role, user?.financeRole, (user as any)?.arRole, (user as any)?.vendorRole);
@@ -130,16 +130,14 @@ export default function LoginPage() {
         // If there's a callbackUrl (user was redirected from a protected page), go back there
         if (callbackUrl && callbackUrl.startsWith('/') && !callbackUrl.startsWith('/auth/')) {
           redirectPath = callbackUrl;
+        } else if (moduleParam === 'finance') {
+          redirectPath = '/finance/select';
+        } else if (moduleParam === 'expenses') {
+          redirectPath = '/expenses';
         } else {
-          const selectedModule = moduleParam || localStorage.getItem('selectedModule');
-          if (selectedModule === 'finance') {
-            redirectPath = '/finance/select';
-          } else if (selectedModule === 'fsm') {
-            redirectPath = '/fsm/select';
-          } else {
-            // Use the returned user's role for redirect
-            redirectPath = getRoleBasedRedirect(loggedInUser.role, loggedInUser.financeRole, (loggedInUser as any).arRole, (loggedInUser as any).vendorRole);
-          }
+          // Clean module state on fresh login so user can pick their workspace
+          localStorage.removeItem('selectedModule');
+          redirectPath = getRoleBasedRedirect(loggedInUser.role, loggedInUser.financeRole, (loggedInUser as any).arRole, (loggedInUser as any).vendorRole);
         }
 
         // Quick delay to show the success animation, then redirect

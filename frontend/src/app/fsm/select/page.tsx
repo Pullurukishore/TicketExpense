@@ -3,11 +3,11 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import { Ticket, Package, ArrowLeft, ChevronRight, Sparkles, FileText } from 'lucide-react';
+import { Ticket, ArrowLeft, ChevronRight, Sparkles, Receipt } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 
 interface SubModuleCard {
-  id: 'tickets' | 'offers' | 'contracts';
+  id: 'tickets' | 'expenses';
   title: string;
   description: string;
   icon: React.ReactNode;
@@ -32,20 +32,12 @@ export default function FSMSelectPage() {
       features: ['Dashboard', 'Tickets', 'Customers', 'Zones'],
     },
     {
-      id: 'offers',
-      title: 'Offers',
-      description: 'Track sales funnel, manage targets, and monitor performance metrics',
-      icon: <Package className="w-8 h-8" />,
-      color: '#CE9F6B',
-      features: ['Offers', 'Targets', 'Reports', 'Forecast'],
-    },
-    {
-      id: 'contracts',
-      title: 'Contracts',
-      description: 'Manage service contracts, SLA compliance, and recurring maintenance agreements',
-      icon: <FileText className="w-8 h-8" />,
-      color: '#82A094',
-      features: ['Contracts', 'SLAs', 'Renewals', 'Templates'],
+      id: 'expenses',
+      title: 'Expenses',
+      description: 'Raydoo claims, field travel allowance, cash advances, and approvals',
+      icon: <Receipt className="w-8 h-8" />,
+      color: '#6366F1',
+      features: ['Claims', 'Advances', 'Approvals', 'POSO Reports'],
     }
   ];
 
@@ -60,22 +52,8 @@ export default function FSMSelectPage() {
         case 'SERVICE_PERSON': return '/service-person/dashboard';
         default: return '/admin/dashboard';
       }
-    } else if (subModuleId === 'offers') {
-      switch (role) {
-        case 'ADMIN': return '/admin/offers';
-        case 'ZONE_USER': return '/zone/offers';
-        case 'ZONE_MANAGER': return '/zone-manager/offers';
-        case 'EXPERT_HELPDESK': return '/expert/offers';
-        default: return '/admin/offers';
-      }
     } else {
-      switch (role) {
-        case 'ADMIN': return '/admin/contracts';
-        case 'ZONE_USER': return '/zone/contracts';
-        case 'ZONE_MANAGER': return '/zone-manager/contracts';
-        case 'EXPERT_HELPDESK': return '/expert/contracts';
-        default: return '/admin/contracts';
-      }
+      return '/expenses';
     }
   };
 
@@ -83,22 +61,9 @@ export default function FSMSelectPage() {
 
   useEffect(() => {
     if (!mounted) return;
-    
-    // Ensure localStorage is set when this page is accessed directly
-    const selectedMod = localStorage.getItem('selectedModule');
-    if (!selectedMod) {
-      // User came directly to this page (e.g., from login redirect) - set the module
-      localStorage.setItem('selectedModule', 'fsm');
-    } else if (selectedMod !== 'fsm') {
-      // User selected a different module, redirect
-      router.push('/module-select');
-      return;
-    }
-    
-    if (user?.role === 'EXTERNAL_USER') {
-      localStorage.setItem('selectedSubModule', 'tickets');
-      router.push('/external/tickets');
-    }
+    localStorage.setItem('selectedModule', 'fsm');
+    localStorage.setItem('selectedSubModule', 'tickets');
+    router.replace(getRoleDashboardPath('tickets'));
   }, [router, user?.role, mounted]);
 
   const handleSubModuleSelect = (subModuleId: string) => {
@@ -135,7 +100,7 @@ export default function FSMSelectPage() {
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-[#E17F70]/50 to-transparent"></div>
       </div>
 
-      <div className="w-full max-w-5xl relative z-10">
+      <div className="w-full max-w-4xl relative z-10">
         {/* Back Button */}
         <button onClick={handleBack} className="group flex items-center gap-3 text-white/50 hover:text-[#E17F70] mb-8 transition-colors">
           <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center group-hover:border-[#E17F70]/50 transition-all">
@@ -155,8 +120,8 @@ export default function FSMSelectPage() {
           <p className="text-white/50 text-base">Choose your area of focus to launch dashboard</p>
         </div>
 
-        {/* Cards - Responsive Grid Layout */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* Cards - Responsive Grid Layout (Tickets & Expenses) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           {subModules.map((module) => (
             <button
               key={module.id}

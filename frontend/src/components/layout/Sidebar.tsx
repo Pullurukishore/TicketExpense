@@ -553,14 +553,20 @@ export function Sidebar({
       </ScrollArea>
 
       {/* Switch Module Button */}
-      {subModule && (
+      {user?.role !== 'EXTERNAL_USER' && (
         <div className={cn(
           "relative border-t border-[#96AEC2]/15",
           "bg-[#F4F7F9]",
           isMobile ? "px-4 py-2" : "px-3 py-2"
         )}>
           <button
-            onClick={() => router.push('/fsm/select')}
+            onClick={() => {
+              if (typeof window !== 'undefined') {
+                localStorage.removeItem('selectedModule');
+                localStorage.removeItem('selectedSubModule');
+              }
+              router.push('/module-select');
+            }}
             aria-label="Switch Module"
             className={cn(
               "group w-full flex items-center rounded-xl transition-all duration-200",

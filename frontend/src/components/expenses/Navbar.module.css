@@ -1,0 +1,289 @@
+/* ====== TOP NAVBAR ====== */
+.navbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  height: 60px;
+  background: rgba(255,255,255,0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(228,231,240,0.8);
+  box-shadow: 0 1px 12px rgba(15,23,42,0.06);
+}
+
+.navInner {
+  max-width: 740px;
+  margin: 0 auto;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+}
+
+.navLeft { display: flex; align-items: center; gap: 12px; }
+
+.logo {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--primary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  letter-spacing: -0.03em;
+  user-select: none;
+  transition: opacity var(--t);
+}
+.logo:hover { opacity: 0.85; }
+
+.logoIcon {
+  width: 30px;
+  height: 30px;
+  background: var(--primary-gradient);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+  box-shadow: 0 2px 8px rgba(99,102,241,0.35);
+}
+
+.navRight {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Notification button */
+.notifBtn {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.notifBtn:hover { background: var(--bg-input); color: var(--text-primary); }
+
+.notifBadge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  min-width: 16px;
+  height: 16px;
+  background: var(--accent-rose);
+  color: white;
+  border-radius: var(--radius-full);
+  font-size: 0.62rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 3px;
+  border: 2px solid white;
+}
+
+.notifWrapper { position: relative; }
+
+.notifDropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 320px;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xl);
+  overflow: hidden;
+  animation: scaleIn 0.2s ease-out;
+  transform-origin: top right;
+}
+
+.notifHeader {
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-input);
+}
+
+.notifHeader strong { font-size: 0.875rem; font-weight: 700; }
+
+.notifList { max-height: 340px; overflow-y: auto; }
+
+.notifEmpty {
+  text-align: center;
+  padding: 32px 20px;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.notifItem {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border-light);
+  cursor: pointer;
+  transition: background var(--t-fast);
+}
+.notifItem:last-child { border-bottom: none; }
+.notifItem:hover { background: var(--bg-input); }
+
+.notifUnread { background: var(--primary-50); border-left: 3px solid var(--primary); }
+.notifUnread:hover { background: #e8ecff; }
+
+.notifTitle { font-size: 0.825rem; font-weight: 700; color: var(--text-primary); margin-bottom: 2px; }
+.notifMsg { font-size: 0.8rem; color: var(--text-secondary); }
+.notifTime { font-size: 0.72rem; color: var(--text-muted); margin-top: 4px; }
+
+/* User menu */
+.userWrapper { position: relative; }
+
+.userBtn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 4px;
+  border-radius: 10px;
+  background: transparent;
+  transition: background var(--t-fast);
+}
+.userBtn:hover { background: var(--bg-input); }
+
+.avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--primary-gradient);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.8rem;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(99,102,241,0.3);
+}
+
+.userName {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.userDropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 200px;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-xl);
+  overflow: hidden;
+  animation: scaleIn 0.2s ease-out;
+  transform-origin: top right;
+}
+
+.dropdownHeader {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--bg-input);
+  border-bottom: 1px solid var(--border);
+}
+
+.dropdownHeader strong { font-size: 0.875rem; }
+
+.dropdownItem {
+  width: 100%;
+  padding: 12px 16px;
+  text-align: left;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--accent-rose);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: background var(--t-fast);
+  background: transparent;
+}
+.dropdownItem:hover { background: #fef2f2; }
+
+.divider { height: 1px; background: var(--border); }
+
+/* ====== BOTTOM TAB BAR ====== */
+.bottomBar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  background: rgba(255,255,255,0.95);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-top: 1px solid rgba(228,231,240,0.8);
+  display: flex;
+  align-items: stretch;
+  height: 68px;
+  padding-bottom: env(safe-area-inset-bottom);
+  box-shadow: 0 -1px 12px rgba(15,23,42,0.06);
+}
+
+.tabBtn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: transparent;
+  color: var(--text-muted);
+  transition: color var(--t-fast);
+  padding: 6px 4px;
+  border-radius: 0;
+  position: relative;
+}
+
+.tabBtn:hover { color: var(--primary); }
+
+.tabActive { color: var(--primary); }
+
+.tabActive::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 32px;
+  height: 3px;
+  background: var(--primary-gradient);
+  border-radius: 0 0 4px 4px;
+}
+
+.tabIcon {
+  font-size: 1.3rem;
+  line-height: 1;
+  transition: transform var(--t-fast);
+}
+
+.tabActive .tabIcon { transform: scale(1.1); }
+
+.tabLabel {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+

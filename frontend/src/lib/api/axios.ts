@@ -173,6 +173,18 @@ api.interceptors.request.use(
       }
     }
 
+    // Map Raydoo reports and approvals endpoints to backend
+    if (config.url) {
+      if (config.url.startsWith('/reports/')) {
+        config.url = config.url.replace('/reports/', '/expense-reports/');
+      } else if (config.url === '/reports') {
+        config.url = '/expense-reports';
+      }
+      if (config.url.startsWith('/approvals')) {
+        config.url = config.url.replace('/approvals', '/expense-approvals');
+      }
+    }
+
     return config;
   },
   (error) => {

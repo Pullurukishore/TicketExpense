@@ -7,9 +7,50 @@ export async function getPendingApprovals(req: any, res: Response) {
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
+    let claimWhere: any = { status: 'PENDING' };
+    let advanceWhere: any = { status: 'PENDING' };
+
+    // Zone Manager / Zone User approval scope
+    if (user.role === 'ZONE_MANAGER' || user.role === 'ZONE_USER' || user.role === 'LEAD') {
+      const userZones = await (prisma as any).servicePersonZone.findMany({
+        where: { userId: user.id },
+        select: { serviceZoneId: true },
+      });
+      const assignedZoneIds = userZones.map((z: any) => z.serviceZoneId);
+      if (user.zoneId && !isNaN(parseInt(user.zoneId))) {
+        assignedZoneIds.push(parseInt(user.zoneId));
+      }
+
+      if (assignedZoneIds.length > 0) {
+        // Find service persons assigned to these zones
+        const teamUsers = await (prisma as any).servicePersonZone.findMany({
+          where: { serviceZoneId: { in: assignedZoneIds } },
+          select: { userId: true },
+        });
+        const teamUserIds = teamUsers.map((t: any) => t.userId);
+        teamUserIds.push(user.id);
+
+        claimWhere = {
+          status: 'PENDING',
+          OR: [
+            { submittedBy: { in: teamUserIds } },
+            { ticket: { serviceZoneId: { in: assignedZoneIds } } }
+          ],
+        };
+
+        advanceWhere = {
+          status: 'PENDING',
+          OR: [
+            { requestedBy: { in: teamUserIds } },
+            { ticket: { serviceZoneId: { in: assignedZoneIds } } }
+          ],
+        };
+      }
+    }
+
     const [pendingClaims, pendingAdvances] = await Promise.all([
       (prisma as any).expenseClaim.findMany({
-        where: { status: 'PENDING' },
+        where: claimWhere,
         include: {
           submitter: {
             select: { id: true, name: true, employeeCode: true, email: true },
@@ -29,7 +70,7 @@ export async function getPendingApprovals(req: any, res: Response) {
         orderBy: { submittedAt: 'desc' },
       }),
       (prisma as any).advance.findMany({
-        where: { status: 'PENDING' },
+        where: advanceWhere,
         include: {
           requester: {
             select: { id: true, name: true, employeeCode: true, email: true },

@@ -1,0 +1,752 @@
+/* ==========================================================================
+   RAYDOO BEST-IN-CLASS PROOF LIGHTBOX & DOCUMENT VIEWER
+   ========================================================================== */
+
+.viewerBackdrop {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh; /* Dynamic viewport height on mobile */
+  z-index: 999999; /* Root stacking level above navbar, bottom bar, and dialogs */
+  background: #030712;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none; /* Prevent background scroll & gesture interference */
+  animation: viewerFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes viewerFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ==================== TOP NAVIGATION & TOOLBAR ==================== */
+.viewerHeader {
+  height: 60px;
+  min-height: 60px;
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  gap: 12px;
+  z-index: 10;
+  flex-shrink: 0;
+}
+
+.headerLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.headerIconBadge {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
+}
+
+.headerMeta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.headerTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.headerTitle {
+  font-size: 14px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 320px;
+}
+
+.headerCounterPill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  flex-shrink: 0;
+}
+
+.headerCatTag {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.25);
+  color: #a5b4fc;
+  border: 1px solid rgba(129, 140, 248, 0.3);
+  letter-spacing: 0.3px;
+  flex-shrink: 0;
+}
+
+.headerSub {
+  font-size: 12px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 380px;
+}
+
+/* Center Carousel Controls */
+.headerCenter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(30, 41, 59, 0.7);
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.navStepBtn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: transparent;
+  border: none;
+  color: #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.navStepBtn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+}
+
+.navStepBtn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.counterBadge {
+  font-size: 12px;
+  font-weight: 600;
+  color: #cbd5e1;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+/* Right Tool Actions */
+.headerRight {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.toolGroup {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: rgba(30, 41, 59, 0.7);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.toolBtn {
+  height: 32px;
+  min-width: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: transparent;
+  border: none;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-decoration: none;
+}
+
+.toolBtn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+}
+
+.toolBtnActive {
+  background: #4f46e5 !important;
+  color: #ffffff !important;
+}
+
+.mobileQuickRotateBtn {
+  display: none;
+}
+
+.zoomLabel {
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 44px;
+  text-align: center;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.zoomLabel:hover {
+  color: #ffffff;
+}
+
+.headerDivider {
+  width: 1px;
+  height: 20px;
+  background: rgba(255, 255, 255, 0.15);
+  margin: 0 2px;
+}
+
+.actionBtnPrimary {
+  background: linear-gradient(135deg, #4f46e5, #6366f1);
+  color: #ffffff !important;
+  border: 1px solid rgba(129, 140, 248, 0.4);
+  padding: 0 12px;
+  font-weight: 600;
+  font-size: 12px;
+  border-radius: 8px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.35);
+  text-decoration: none;
+}
+
+.actionBtnPrimary:hover {
+  background: linear-gradient(135deg, #4338ca, #4f46e5);
+  transform: translateY(-1px);
+}
+
+.closeBtn {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  margin-left: 4px;
+  flex-shrink: 0;
+}
+
+.closeBtn:hover {
+  background: #ef4444;
+  color: #ffffff;
+  border-color: #ef4444;
+}
+
+/* ==================== MAIN VIEWPORT STAGE ==================== */
+.viewerStage {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+  min-width: 0;
+  touch-action: none;
+}
+
+.stageCanvas {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+/* Floating Navigation Arrows on Left and Right */
+.stageNavArrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.8);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 5;
+  transition: all 0.15s ease;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.stageNavArrow:hover:not(:disabled) {
+  background: rgba(79, 70, 229, 0.9);
+  border-color: #818cf8;
+  transform: translateY(-50%) scale(1.08);
+}
+
+.stageNavArrow:disabled {
+  opacity: 0.2;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.stageNavPrev {
+  left: 20px;
+}
+
+.stageNavNext {
+  right: 20px;
+}
+
+/* Image Presentation */
+.imageWrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transition: transform 0.08s ease-out;
+  will-change: transform;
+}
+
+.proofImage {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  transition: box-shadow 0.2s ease;
+  pointer-events: auto;
+}
+
+/* Constrain rotated images so they don't get clipped on mobile */
+.proofImageRotated {
+  max-width: min(85vw, 85vh) !important;
+  max-height: min(85vw, 85vh) !important;
+}
+
+.draggable {
+  cursor: grab;
+}
+
+.dragging {
+  cursor: grabbing !important;
+}
+
+/* Loading & Error States */
+.loadingBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.loadingSpinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid rgba(255, 255, 255, 0.1);
+  border-top-color: #6366f1;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.errorBox {
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 14px;
+  padding: 24px 28px;
+  text-align: center;
+  max-width: 420px;
+  width: 90%;
+  color: #f8fafc;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+}
+
+.errorIcon {
+  font-size: 38px;
+  margin-bottom: 10px;
+}
+
+.errorTitle {
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 6px;
+  color: #fca5a5;
+}
+
+.errorSub {
+  font-size: 12px;
+  color: #94a3b8;
+  margin-bottom: 16px;
+  line-height: 1.5;
+}
+
+/* PDF Embedded Viewer */
+.pdfContainer {
+  width: 90vw;
+  max-width: 1100px;
+  height: 82vh;
+  background: #ffffff;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+}
+
+.pdfFrame {
+  width: 100%;
+  flex: 1;
+  border: none;
+}
+
+.pdfBanner {
+  background: #0f172a;
+  padding: 10px 16px;
+  border-bottom: 1px solid #1e293b;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #f8fafc;
+  gap: 10px;
+}
+
+/* Keyboard shortcuts hint in desktop stage */
+.keyboardHint {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, 0.7);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.kbd {
+  background: rgba(255, 255, 255, 0.1);
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: #e2e8f0;
+  font-family: monospace;
+  font-size: 10px;
+}
+
+/* ==================== MOBILE FLOATING TOOLBAR ==================== */
+.mobileFloatingToolbar {
+  display: none;
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  border-radius: 999px;
+  padding: 5px 8px;
+  align-items: center;
+  gap: 6px;
+  z-index: 20;
+}
+
+.mobileToolBtn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-decoration: none;
+}
+
+.mobileToolBtn:active {
+  background: #4f46e5;
+  color: #ffffff;
+  transform: scale(0.92);
+}
+
+.mobileToolBtn:disabled {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.mobileZoomPill {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mobileZoomPill:active {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+/* ==================== BOTTOM THUMBNAIL FILMSTRIP ==================== */
+.viewerFilmstrip {
+  height: 68px;
+  min-height: 68px;
+  background: rgba(15, 23, 42, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  gap: 10px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  z-index: 10;
+  flex-shrink: 0;
+}
+
+.thumbCard {
+  height: 52px;
+  width: 52px;
+  min-width: 52px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.15);
+  background: #1e293b;
+  cursor: pointer;
+  position: relative;
+  transition: all 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.thumbCard:hover {
+  transform: translateY(-2px);
+  border-color: #818cf8;
+}
+
+.thumbCardActive {
+  border-color: #6366f1 !important;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.5), 0 4px 12px rgba(99, 102, 241, 0.4);
+  transform: translateY(-2px);
+}
+
+.thumbImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.thumbPdf {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: #ef4444;
+  gap: 2px;
+}
+
+.thumbIndexBadge {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 700;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ==================== RESPONSIVE DESIGN (MOBILE & TABLET) ==================== */
+@media (max-width: 768px) {
+  .viewerHeader {
+    height: 56px;
+    min-height: 56px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .headerIconBadge {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+
+  .headerTitle {
+    font-size: 13px;
+    max-width: 160px;
+  }
+
+  .headerSub {
+    display: none; /* Keep header clean on small screens */
+  }
+
+  /* Hide bulky desktop toolbar buttons in header */
+  .hideMobileTools {
+    display: none !important;
+  }
+
+  .headerCenter {
+    display: none !important;
+  }
+
+  /* Show dedicated mobile rotate & toolbar */
+  .mobileQuickRotateBtn {
+    display: inline-flex;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 8px;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    color: #ffffff;
+  }
+
+  .btnLabelDesktop {
+    display: none;
+  }
+
+  .actionBtnPrimary {
+    height: 36px;
+    padding: 0 10px;
+  }
+
+  .closeBtn {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+  }
+
+  /* Show floating mobile toolbar */
+  .mobileFloatingToolbar {
+    display: flex;
+  }
+
+  /* Hide keyboard hints on mobile touch devices */
+  .keyboardHint {
+    display: none;
+  }
+
+  /* Hide intrusive side arrows on narrow mobile screens (swipe works!) */
+  .stageNavArrow {
+    display: none !important;
+  }
+
+  .stageCanvas {
+    padding: 8px;
+  }
+
+  .pdfContainer {
+    width: 96vw;
+    height: calc(100dvh - 120px);
+    border-radius: 8px;
+  }
+
+  /* Compact filmstrip on mobile */
+  .viewerFilmstrip {
+    height: 54px;
+    min-height: 54px;
+    padding: 4px 10px;
+    gap: 8px;
+  }
+
+  .thumbCard {
+    height: 42px;
+    width: 42px;
+    min-width: 42px;
+    border-radius: 6px;
+  }
+}

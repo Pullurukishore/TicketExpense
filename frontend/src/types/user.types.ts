@@ -75,7 +75,7 @@ export function hasModuleAccess(user: User | null, module: ModuleType): boolean 
   }
 
   if (module === 'expenses') {
-    return user.role === 'ADMIN' || user.role === 'ZONE_MANAGER' || user.role === 'ZONE_USER' || user.role === 'SERVICE_PERSON';
+    return !!user.role;
   }
 
   return false;

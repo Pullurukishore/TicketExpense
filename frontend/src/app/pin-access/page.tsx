@@ -85,10 +85,10 @@ export default function PinAccessPage() {
 
     const selectedModule = localStorage.getItem('selectedModule');
     if (selectedModule === 'finance') return '/finance/select';
-    if (selectedModule === 'fsm') return '/fsm/select';
+    if (selectedModule === 'expenses') return '/expenses';
     
-    // Use role-based redirect
-    return getRoleBasedRedirect(user?.role, user?.financeRole);
+    // Default to central module selector
+    return '/module-select';
   };
 
   useEffect(() => { setMounted(true); }, []);
