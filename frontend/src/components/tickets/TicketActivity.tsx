@@ -1,17 +1,35 @@
-import { useEffect, useState } from 'react';
-import { format } from 'date-fns';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { format, formatDistanceToNow } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Activity, User, Clock, MapPin, ExternalLink, FileText, Download, Navigation, Globe, CheckCircle2, AlertCircle, Camera, Calendar, UserCheck } from 'lucide-react';
-import { LocationDisplay, getNotesWithoutLocation, hasLocationData } from './LocationDisplay';
-import { PhotoDisplay, hasPhotoData, getNotesWithoutPhotos } from './PhotoDisplay';
+import {
+  Activity,
+  AlertCircle,
+  ArrowUpDown,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Download,
+  ExternalLink,
+  FileText,
+  MapPin,
+  MessageSquare,
+  Plus,
+  RefreshCw,
+  Search,
+  User,
+  UserCheck,
+  X,
+} from 'lucide-react';
+import { getNotesWithoutLocation, hasLocationData } from './LocationDisplay';
+import { PhotoDisplay, getNotesWithoutPhotos, hasPhotoData } from './PhotoDisplay';
 import api from '@/lib/api/axios';
-
-// Backend now handles address resolution using the same GeocodingService as attendance
 
 interface TicketActivityProps {
   ticketId: number;
+  fullWidth?: boolean;
   ticket?: {
+    status?: string;
+    updatedAt?: string | Date;
     zone?: {
       id: number;
       name: string;
@@ -21,448 +39,749 @@ interface TicketActivityProps {
 
 interface ActivityItem {
   id: string;
-  type: 'STATUS_CHANGE' | 'NOTE' | 'REPORT_UPLOADED' | 'SCHEDULED';
+  type: string;
   description: string;
   data: {
     status?: string;
+    newStatus?: string;
     notes?: string;
     content?: string;
+    details?: string;
+    action?: string;
     fileName?: string;
     fileSize?: number;
     fileType?: string;
     reportId?: number;
+    scheduledDate?: string;
+    activityType?: string;
+    servicePerson?: { name?: string };
+    location?: string;
+    latitude?: number | null;
+    longitude?: number | null;
+    accuracy?: number | null;
+    locationSource?: string;
     [key: string]: any;
   };
-  user: {
+  user?: {
     id: number;
     name: string | null;
-    email: string;
-    role: string;
+    email?: string;
+    role?: string;
   };
   createdAt: string | Date;
-  updatedAt: string | Date;
-};
+  updatedAt?: string | Date;
+}
 
-// Premium Location Display Component with glassmorphism and modern design
-function LocationDisplayWithBackendAddress({ notes, activityId, locationData }: { notes?: string; activityId: string; locationData?: { location?: string; latitude?: number; longitude?: number; accuracy?: number; locationSource?: string; } }) {
+type CategoryFilter = 'ALL' | 'STATUS' | 'NOTES' | 'REPORTS' | 'SCHEDULE';
+
+function CompactLocationStrip({
+  notes,
+  locationData,
+}: {
+  notes?: string;
+  locationData?: {
+    location?: string;
+    latitude?: number | null;
+    longitude?: number | null;
+    accuracy?: number | null;
+    locationSource?: string;
+  };
+}) {
   if (!notes && !locationData) return null;
 
-  const locationMatch = notes?.match(/📍 Location: ([^\n]+)/);
-  const coordsMatch = notes?.match(/📍 Coordinates: ([^\n]+)/);
-  const timeMatch = notes?.match(/🕒 Time: ([^\n]+)/);
-  const sourceMatch = notes?.match(/📌 Source: ([^\n]+)/);
-  
-  const hasStructured = !!(locationData && (locationData.location || (locationData.latitude && locationData.longitude)));
-  const computedSource = locationData?.locationSource === 'manual'
-    ? '✓ Manual'
-    : (locationData?.accuracy !== undefined && locationData?.accuracy !== null)
-      ? (locationData.accuracy <= 100 ? `✓ Accurate (${Math.round(locationData.accuracy)}m)` : `⚠ Low Accuracy (${Math.round(locationData.accuracy)}m)`)
-      : undefined;
-  
-  const location = hasStructured ? (locationData?.location) : locationMatch?.[1];
-  const coordinates = hasStructured && locationData?.latitude !== undefined && locationData?.longitude !== undefined
-    ? `${locationData.latitude.toFixed(6)}, ${locationData.longitude.toFixed(6)}`
-    : coordsMatch?.[1];
-  const time = timeMatch?.[1];
-  const source = hasStructured ? computedSource : sourceMatch?.[1];
+  const locationMatch = notes?.match(/📍 Location:\s*([^\n]+)/);
+  const coordsMatch = notes?.match(/📍 Coordinates:\s*([^\n]+)/);
+  const sourceMatch = notes?.match(/📌 Source:\s*([^\n]+)/);
 
-  const isAccurate = source?.includes('Accurate') || source?.includes('Manual');
+  const lat = locationData?.latitude != null ? Number(locationData.latitude) : NaN;
+  const lng = locationData?.longitude != null ? Number(locationData.longitude) : NaN;
+  const hasCoords = Number.isFinite(lat) && Number.isFinite(lng);
+  const acc = locationData?.accuracy != null ? Number(locationData.accuracy) : NaN;
+  const hasAccuracy = Number.isFinite(acc);
+
+  const hasStructured = !!(locationData && (locationData.location || hasCoords));
+  const computedSource =
+    locationData?.locationSource === 'manual'
+      ? 'Manual'
+      : hasAccuracy
+        ? acc <= 100
+          ? `Accurate (${Math.round(acc)}m)`
+          : `Low Accuracy (${Math.round(acc)}m)`
+        : undefined;
+
+  const location = locationData?.location || locationMatch?.[1]?.trim();
+  const coordinates = hasCoords ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : coordsMatch?.[1]?.trim();
+  const rawSource = hasStructured ? computedSource : sourceMatch?.[1]?.replace(/^[✓⚠]\s*/, '').trim();
+  const isAccurate = rawSource ? /accurate|manual/i.test(rawSource) : false;
+
+  if (!location && !coordinates) return null;
+
+  const handleOpenMap = () => {
+    if (!coordinates) return;
+    const [parsedLat, parsedLng] = coordinates.split(',').map((c) => parseFloat(c.trim()));
+    if (!isNaN(parsedLat) && !isNaN(parsedLng)) {
+      window.open(`https://www.google.com/maps?q=${parsedLat},${parsedLng}`, '_blank');
+    }
+  };
 
   return (
-    <div className="mt-3 overflow-hidden rounded-xl border border-[#96AEC2]/60 bg-gradient-to-br from-white via-[#96AEC2]/10/30 to-[#6F8A9D]/10/40 shadow-lg shadow-blue-100/50 transition-all duration-300 hover:shadow-xl hover:shadow-blue-200/60">
-      {/* Premium Header */}
-      <div className="bg-gradient-to-r from-[#546A7A] via-[#546A7A] to-[#546A7A] px-4 py-2.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 bg-white/20 backdrop-blur-sm rounded-lg ring-1 ring-white/30">
-              <Navigation className="h-3.5 w-3.5 text-white" />
-            </div>
-            <span className="text-xs font-bold text-white uppercase tracking-wider">
-              Location Tracked
-            </span>
+    <div className="rounded-lg border border-[#96AEC2]/50 bg-[#96AEC2]/10 px-3 py-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-start gap-2 min-w-0 flex-1">
+          <MapPin className="h-3.5 w-3.5 text-[#546A7A] mt-0.5 shrink-0" />
+          <div className="min-w-0">
+            {location && <p className="text-[#546A7A] font-medium leading-snug break-words">{location}</p>}
+            {coordinates && <span className="text-[11px] font-mono text-[#5D6E73]">{coordinates}</span>}
           </div>
-          {source && (
-            <Badge 
-              className={`text-[10px] font-semibold px-2 py-0.5 ${
-                isAccurate
-                  ? 'bg-[#82A094]/100/90 text-white border-[#82A094]/50 shadow-sm shadow-[#82A094]/25'
-                  : 'bg-[#CE9F6B]/100/90 text-white border-[#CE9F6B]/50 shadow-sm shadow-[#CE9F6B]/25'
-              }`}
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {rawSource && (
+            <span
+              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium ${isAccurate ? 'bg-[#82A094]/20 text-[#4F6A64]' : 'bg-[#CE9F6B]/20 text-[#976E44]'
+                }`}
             >
-              <span className="flex items-center gap-1">
-                {isAccurate ? <CheckCircle2 className="h-2.5 w-2.5" /> : <AlertCircle className="h-2.5 w-2.5" />}
-                {source.replace('✓ ', '').replace('⚠ ', '')}
-              </span>
-            </Badge>
+              {isAccurate ? <CheckCircle2 className="h-2.5 w-2.5" /> : <AlertCircle className="h-2.5 w-2.5" />}
+              {rawSource}
+            </span>
           )}
-        </div>
-      </div>
-      
-      {/* Content Area */}
-      <div className="p-4 space-y-3">
-        {/* Address Display */}
-        {location && (
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 p-2 bg-gradient-to-br from-[#96AEC2]/20 to-[#6F8A9D]/20 rounded-lg shadow-inner">
-              <MapPin className="h-4 w-4 text-[#546A7A]" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="font-semibold text-[#546A7A] text-sm leading-relaxed">
-                {location}
-              </p>
-            </div>
-          </div>
-        )}
-        
-        {/* Coordinates & Time */}
-        <div className="grid gap-2">
           {coordinates && (
-            <div className="flex items-center gap-2.5 px-3 py-2 bg-[#AEBFC3]/10/80 rounded-lg border border-[#AEBFC3]/30">
-              <div className="p-1 bg-[#EEC1BF]/20 rounded-md">
-                <Globe className="h-3 w-3 text-[#E17F70]" />
-              </div>
-              <span className="text-xs font-mono font-medium text-[#5D6E73]">
-                {coordinates}
-              </span>
-            </div>
-          )}
-          
-          {time && (
-            <div className="flex items-center gap-2.5 px-3 py-2 bg-[#AEBFC3]/10/80 rounded-lg border border-[#AEBFC3]/30">
-              <div className="p-1 bg-[#6F8A9D]/20 rounded-md">
-                <Clock className="h-3 w-3 text-[#6F8A9D]" />
-              </div>
-              <span className="text-xs font-medium text-[#5D6E73]">
-                {time}
-              </span>
-            </div>
+            <button
+              type="button"
+              onClick={handleOpenMap}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-[#96AEC2]/50 text-[11px] font-semibold text-[#546A7A] hover:bg-[#546A7A] hover:text-white transition-colors"
+            >
+              Map
+              <ExternalLink className="h-2.5 w-2.5" />
+            </button>
           )}
         </div>
-        
-        {/* Google Maps Button */}
-        {coordinates && (
-          <button
-            onClick={() => {
-              const [lat, lng] = coordinates.split(', ').map(coord => parseFloat(coord.trim()));
-              if (!isNaN(lat) && !isNaN(lng)) {
-                window.open(`https://www.google.com/maps?q=${lat},${lng}`, '_blank');
-              }
-            }}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-[#6F8A9D] to-[#546A7A] hover:from-[#546A7A] hover:to-[#546A7A] text-white text-xs font-semibold rounded-lg shadow-md shadow-[#6F8A9D]/25 hover:shadow-lg hover:shadow-blue-500/35 transition-all duration-200 group"
-          >
-            <ExternalLink className="h-3.5 w-3.5 group-hover:scale-110 transition-transform" />
-            View on Google Maps
-          </button>
-        )}
       </div>
     </div>
   );
 }
 
-export function TicketActivity({ ticketId, ticket }: { ticketId: number; ticket?: { zone?: { id: number; name: string; } } }) {
+const ONSITE_VISIT_STATUSES = new Set([
+  'ONSITE_VISIT_STARTED',
+  'ONSITE_VISIT_REACHED',
+  'ONSITE_VISIT_IN_PROGRESS',
+  'ONSITE_VISIT_RESOLVED',
+  'ONSITE_VISIT_COMPLETED',
+  'ONSITE_VISIT_PENDING',
+  'ONSITE_VISIT_PLANNED',
+  'ONSITE_VISIT',
+]);
+
+function formatStatusName(status?: string): string {
+  if (!status) return '';
+  return status
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (l) => l.toUpperCase());
+}
+
+function getStatusBadgeClass(status?: string): string {
+  const s = (status || '').toUpperCase();
+  if (s === 'CLOSED' || s === 'RESOLVED' || s === 'ONSITE_VISIT_RESOLVED' || s === 'ONSITE_VISIT_COMPLETED') {
+    return 'bg-[#82A094]/15 text-[#4F6A64] border-[#82A094]/40';
+  }
+  if (s === 'CANCELLED' || s === 'REJECTED') {
+    return 'bg-[#E17F70]/15 text-[#9E3B2D] border-[#E17F70]/40';
+  }
+  if (s === 'IN_PROGRESS' || s === 'WAITING_FOR_CUSTOMER' || s.startsWith('PENDING') || s.startsWith('SPARE_PARTS')) {
+    return 'bg-[#CE9F6B]/15 text-[#976E44] border-[#CE9F6B]/40';
+  }
+  if (s.startsWith('ONSITE_VISIT') || s === 'ASSIGNED') {
+    return 'bg-[#6F8A9D]/15 text-[#546A7A] border-[#6F8A9D]/40';
+  }
+  return 'bg-[#96AEC2]/15 text-[#546A7A] border-[#96AEC2]/40';
+}
+
+function getOrderPriority(activity: ActivityItem): number {
+  if (activity.type === 'TICKET_CREATED') return 0;
+  const status = String(activity.data?.status || activity.data?.newStatus || '').toUpperCase();
+  if (activity.type === 'STATUS_CHANGE' && status === 'OPEN') return 1;
+  if (activity.type === 'STATUS_CHANGE') return 2;
+  return 3;
+}
+
+function getStatusKey(activity: ActivityItem): string {
+  const status = String(activity.data?.status || activity.data?.newStatus || '').toUpperCase();
+  if (status) return status;
+  const desc = String(activity.description || '').toLowerCase();
+  if (desc.includes('assigned to')) return 'ASSIGNED';
+  const match = desc.match(/changed status to\s+(.+)/i);
+  return match ? match[1].trim().replace(/\s+/g, '_').toUpperCase() : '';
+}
+
+function isGenericStatusDesc(text: string): boolean {
+  return /^(changed status to\s+|ticket assigned to service person$|ticket assigned$|ticket created$)/i.test(
+    text.trim()
+  );
+}
+
+function getActivityCategory(type: string): Exclude<CategoryFilter, 'ALL'> {
+  if (type === 'STATUS_CHANGE' || type === 'TICKET_CREATED') return 'STATUS';
+  if (type === 'NOTE' || type === 'NOTE_ADDED') return 'NOTES';
+  if (type === 'REPORT_UPLOADED') return 'REPORTS';
+  if (type === 'SCHEDULED') return 'SCHEDULE';
+  return 'STATUS';
+}
+
+function extractCleanNote(activity: ActivityItem): string {
+  const raw =
+    activity.type === 'NOTE' || activity.type === 'NOTE_ADDED'
+      ? activity.data?.content || activity.data?.notes || ''
+      : activity.data?.notes || '';
+
+  if (!raw || typeof raw !== 'string') return '';
+
+  const cleaned = getNotesWithoutPhotos(getNotesWithoutLocation(raw))
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!cleaned) return '';
+
+  const normalizedNote = cleaned.toLowerCase();
+  const normalizedDesc = String(activity.description || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const statusText = formatStatusName(activity.data?.status || activity.data?.newStatus).toLowerCase();
+
+  if (
+    normalizedNote === normalizedDesc ||
+    normalizedNote === `changed status to ${statusText}` ||
+    normalizedNote === `changed status to ${String(activity.data?.status || '').toLowerCase()}` ||
+    normalizedNote === 'ticket assigned to service person' ||
+    isGenericStatusDesc(cleaned)
+  ) {
+    return '';
+  }
+
+  return cleaned;
+}
+
+function formatActorRole(role?: string): string {
+  if (!role) return '';
+  return role
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (l) => l.toUpperCase());
+}
+
+export function TicketActivity({ ticketId, fullWidth = false, ticket }: TicketActivityProps) {
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
+  const [filter, setFilter] = useState<CategoryFilter>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
 
-  useEffect(() => {
-    const fetchActivities = async () => {
+  const fetchActivities = useCallback(
+    async (isManual = false) => {
+      if (isManual) setRefreshing(true);
       try {
         const response = await api.get(`/tickets/${ticketId}/activity`);
-        setActivities(response.data);
-      } catch (error) {
-        } finally {
+        setActivities(Array.isArray(response.data) ? response.data : []);
+      } catch {
+        // Keep current list on transient fetch failure
+      } finally {
         setLoading(false);
+        if (isManual) setRefreshing(false);
       }
-    };
+    },
+    [ticketId]
+  );
 
+  useEffect(() => {
     fetchActivities();
-  }, [ticketId]);
+  }, [fetchActivities, ticket?.status, ticket?.updatedAt]);
+
+  const { orderedNewestFirst, displayedActivities } = useMemo(() => {
+    const ascending = [...activities].sort((a, b) => {
+      const timeDiff = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      if (timeDiff !== 0) return timeDiff;
+      const prioDiff = getOrderPriority(a) - getOrderPriority(b);
+      if (prioDiff !== 0) return prioDiff;
+      return String(a.id).localeCompare(String(b.id));
+    });
+
+    const deduped: ActivityItem[] = [];
+    for (const current of ascending) {
+      const curTime = new Date(current.createdAt).getTime();
+      const dupIdx = deduped.findIndex((existing) => {
+        if (Math.abs(curTime - new Date(existing.createdAt).getTime()) > 10000) return false;
+        if (current.type === 'STATUS_CHANGE' && existing.type === 'STATUS_CHANGE') {
+          const curStatus = getStatusKey(current);
+          const extStatus = getStatusKey(existing);
+          if (curStatus && extStatus && curStatus === extStatus) return true;
+        }
+        return (
+          current.type === existing.type &&
+          String(current.description || '').trim().toLowerCase() ===
+          String(existing.description || '').trim().toLowerCase()
+        );
+      });
+
+      if (dupIdx === -1) {
+        deduped.push(current);
+      } else {
+        const existing = deduped[dupIdx];
+        const curGeneric = isGenericStatusDesc(current.description || '');
+        const extGeneric = isGenericStatusDesc(existing.description || '');
+        const curNote = extractCleanNote(current);
+        const extNote = extractCleanNote(existing);
+        if ((extGeneric && !curGeneric) || (curGeneric === extGeneric && curNote.length > extNote.length)) {
+          deduped[dupIdx] = current;
+        }
+      }
+    }
+
+    const newestFirst = [...deduped].reverse();
+    return {
+      orderedNewestFirst: newestFirst,
+      displayedActivities: sortOrder === 'desc' ? newestFirst : deduped,
+    };
+  }, [activities, sortOrder]);
+
+  const categoryCounts = useMemo(() => {
+    const counts = { ALL: orderedNewestFirst.length, STATUS: 0, NOTES: 0, REPORTS: 0, SCHEDULE: 0 };
+    for (const item of orderedNewestFirst) {
+      counts[getActivityCategory(item.type)]++;
+    }
+    return counts;
+  }, [orderedNewestFirst]);
+
+  const visibleActivities = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return displayedActivities.filter((item) => {
+      if (filter !== 'ALL' && getActivityCategory(item.type) !== filter) return false;
+      if (!q) return true;
+
+      const haystack = [
+        item.description,
+        item.data?.status,
+        item.data?.fileName,
+        item.data?.activityType,
+        item.data?.servicePerson?.name,
+        item.user?.name,
+        item.user?.email,
+        extractCleanNote(item),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+      return haystack.includes(q);
+    });
+  }, [displayedActivities, filter, searchQuery]);
 
   if (loading) {
     return (
-      <div className="flex justify-center py-8">
-        <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary" />
+      <div className="flex justify-center py-10">
+        <div className="animate-spin rounded-full h-7 w-7 border-t-2 border-b-2 border-[#6F8A9D]" />
       </div>
     );
   }
 
-  if (activities.length === 0) {
+  if (orderedNewestFirst.length === 0) {
     return (
-      <div className="text-center py-8 text-muted-foreground">
-        No activity found for this ticket.
+      <div className="text-center py-10 text-sm text-[#757777]">
+        No activity recorded for this ticket yet.
       </div>
     );
   }
+
+  const latestActivity = orderedNewestFirst[0];
+  const latestDate = latestActivity ? new Date(latestActivity.createdAt) : null;
+  const latestActor = latestActivity?.user?.name || latestActivity?.user?.email?.split('@')[0] || 'System';
 
   const getActivityIcon = (type: string) => {
     switch (type) {
+      case 'TICKET_CREATED':
+        return <Plus className="h-3.5 w-3.5 text-white" />;
       case 'STATUS_CHANGE':
-        return <Activity className="h-4 w-4 text-white" />;
+        return <Activity className="h-3.5 w-3.5 text-white" />;
       case 'NOTE':
-        return <User className="h-4 w-4 text-white" />;
+      case 'NOTE_ADDED':
+        return <MessageSquare className="h-3.5 w-3.5 text-white" />;
       case 'REPORT_UPLOADED':
-        return <FileText className="h-4 w-4 text-white" />;
+        return <FileText className="h-3.5 w-3.5 text-white" />;
       case 'SCHEDULED':
-        return <Calendar className="h-4 w-4 text-white" />;
+        return <Calendar className="h-3.5 w-3.5 text-white" />;
       default:
-        return <Clock className="h-4 w-4 text-white" />;
+        return <Clock className="h-3.5 w-3.5 text-white" />;
     }
   };
 
   const getActivityColor = (type: string) => {
     switch (type) {
+      case 'TICKET_CREATED':
+        return 'bg-[#82A094]';
       case 'STATUS_CHANGE':
-        return 'bg-gradient-to-br from-[#6F8A9D] via-[#6F8A9D] to-[#546A7A] shadow-lg shadow-[#96AEC2]/30';
+        return 'bg-[#6F8A9D]';
       case 'NOTE':
-        return 'bg-gradient-to-br from-[#82A094] via-[#82A094] to-[#4F6A64] shadow-lg shadow-[#82A094]/30';
+      case 'NOTE_ADDED':
+        return 'bg-[#4F6A64]';
       case 'REPORT_UPLOADED':
-        return 'bg-gradient-to-br from-[#6F8A9D] via-[#E17F70] to-[#546A7A] shadow-lg shadow-[#6F8A9D]/30';
+        return 'bg-[#E17F70]';
       case 'SCHEDULED':
-        return 'bg-gradient-to-br from-[#CE9F6B] via-[#CE9F6B] to-[#976E44] shadow-lg shadow-[#CE9F6B]/30';
+        return 'bg-[#CE9F6B]';
       default:
-        return 'bg-gradient-to-br from-[#AEBFC3]/100 via-slate-600 to-slate-700 shadow-lg shadow-slate-500/30';
+        return 'bg-[#757777]';
     }
   };
 
-  const formatStatusName = (status: string) => {
-    return status.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, l => l.toUpperCase());
-  };
-
-  const isOnsiteVisitStatus = (status: string) => {
-    const onsiteStatuses = [
-      'ONSITE_VISIT_STARTED',
-      'ONSITE_VISIT_REACHED', 
-      'ONSITE_VISIT_IN_PROGRESS',
-      'ONSITE_VISIT_RESOLVED',
-      'ONSITE_VISIT_COMPLETED',
-      'ONSITE_VISIT_PENDING',
-      'ONSITE_VISIT_PLANNED',
-      'ONSITE_VISIT'
-    ];
-    return onsiteStatuses.includes(status);
-  };
+  const filterTabs: { key: CategoryFilter; label: string; count: number }[] = [
+    { key: 'ALL', label: 'All', count: categoryCounts.ALL },
+    { key: 'STATUS', label: 'Status', count: categoryCounts.STATUS },
+    { key: 'NOTES', label: 'Notes', count: categoryCounts.NOTES },
+    { key: 'REPORTS', label: 'Reports', count: categoryCounts.REPORTS },
+    { key: 'SCHEDULE', label: 'Schedule', count: categoryCounts.SCHEDULE },
+  ];
 
   return (
-    <div className="flow-root">
-      <ul className="-mb-8 space-y-1">
-        {activities.map((activity, index) => (
-          <li key={activity.id}>
-            <div className="relative pb-8">
-              {index !== activities.length - 1 ? (
-                <span
-                  className="absolute left-4 top-10 -ml-px h-full w-0.5 bg-gradient-to-b from-slate-300 via-slate-200 to-transparent"
-                  aria-hidden="true"
-                />
-              ) : null}
-              <div className="relative flex space-x-4">
-                <div>
-                  <span className={`h-9 w-9 rounded-xl ${getActivityColor(activity.type)} flex items-center justify-center ring-4 ring-white`}>
+    <div className="space-y-4">
+      {/* Full-Width Summary Strip */}
+      {fullWidth && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-[#757777]">Total Events</p>
+            <p className="text-lg font-bold text-[#546A7A] mt-0.5">{categoryCounts.ALL}</p>
+          </div>
+          <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-[#757777]">Status Transitions</p>
+            <p className="text-lg font-bold text-[#546A7A] mt-0.5">{categoryCounts.STATUS}</p>
+          </div>
+          <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-[#757777]">Notes, Reports & Schedules</p>
+            <p className="text-lg font-bold text-[#546A7A] mt-0.5">
+              {categoryCounts.NOTES + categoryCounts.REPORTS + categoryCounts.SCHEDULE}
+            </p>
+          </div>
+          <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 min-w-0">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-[#757777]">Latest Activity</p>
+            <p className="text-sm font-semibold text-[#546A7A] truncate mt-0.5">
+              {latestDate && !Number.isNaN(latestDate.getTime())
+                ? formatDistanceToNow(latestDate, { addSuffix: true })
+                : 'Just now'}
+            </p>
+            <p className="text-[11px] text-[#757777] truncate">by {latestActor}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Toolbar: Category Filter + Search + Sort & Refresh */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {filterTabs
+            .filter((tab) => tab.key === 'ALL' || tab.count > 0)
+            .map((tab) => {
+              const active = filter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setFilter(tab.key)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${active
+                    ? 'bg-[#546A7A] text-white shadow-xs'
+                    : 'bg-slate-100 text-[#5D6E73] hover:bg-slate-200/70'
+                    }`}
+                >
+                  <span>{tab.label}</span>
+                  <span className={`text-[10px] ${active ? 'text-white/80' : 'text-[#757777]'}`}>
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {fullWidth && (
+            <div className="relative">
+              <Search className="h-3.5 w-3.5 text-[#979796] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter by user, status, note..."
+                className="h-8 w-52 sm:w-64 pl-8 pr-7 text-xs rounded-lg border border-slate-200 bg-white text-[#546A7A] placeholder:text-[#979796] focus:outline-none focus:ring-2 focus:ring-[#6F8A9D]/30 focus:border-[#6F8A9D]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#979796] hover:text-[#546A7A]"
+                  aria-label="Clear search"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium bg-slate-100 text-[#546A7A] hover:bg-slate-200/70 transition-colors"
+            title="Toggle chronological order"
+          >
+            <ArrowUpDown className="h-3.5 w-3.5" />
+            {sortOrder === 'desc' ? 'Newest First' : 'Oldest First'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => fetchActivities(true)}
+            disabled={refreshing}
+            className="inline-flex items-center justify-center h-8 w-8 rounded-lg bg-slate-100 text-[#546A7A] hover:bg-slate-200/70 transition-colors disabled:opacity-50"
+            title="Refresh timeline"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+      </div>
+
+      {/* Timeline List */}
+      {visibleActivities.length === 0 ? (
+        <div className="text-center py-8 text-xs text-[#757777]">
+          No matching timeline activities found.
+        </div>
+      ) : (
+        <div className={`${fullWidth ? 'max-h-[680px]' : 'max-h-[520px]'} overflow-y-auto pr-1.5`}>
+          <ul className="space-y-3">
+            {visibleActivities.map((activity, index) => {
+              const statusVal = activity.data?.status || activity.data?.newStatus || '';
+              const cleanNote = extractCleanNote(activity);
+              const isOnsite =
+                activity.type === 'STATUS_CHANGE' && !!statusVal && ONSITE_VISIT_STATUSES.has(statusVal);
+              const showLocation =
+                isOnsite &&
+                (!!activity.data?.location ||
+                  (activity.data?.latitude != null && activity.data?.longitude != null) ||
+                  hasLocationData(activity.data?.notes));
+              const showPhoto = hasPhotoData(activity.data?.notes);
+              const actorName = activity.user?.name || activity.user?.email?.split('@')[0] || 'System';
+              const actorRole = formatActorRole(activity.user?.role);
+              const isGenericStatus =
+                activity.type === 'STATUS_CHANGE' &&
+                /^changed status to\s+/i.test(String(activity.description || '').trim());
+              const dateObj = new Date(activity.createdAt);
+              const isValidDate = !Number.isNaN(dateObj.getTime());
+
+              return (
+                <li key={activity.id} className="relative pl-10">
+                  {index !== visibleActivities.length - 1 && (
+                    <span
+                      className="absolute left-[13px] top-8 bottom-[-12px] w-px bg-slate-200"
+                      aria-hidden="true"
+                    />
+                  )}
+
+                  <span
+                    className={`absolute left-0 top-1.5 h-7 w-7 rounded-lg ${getActivityColor(activity.type)} flex items-center justify-center ring-2 ring-white shadow-xs`}
+                  >
                     {getActivityIcon(activity.type)}
                   </span>
-                </div>
-                <div className="flex min-w-0 flex-1 justify-between space-x-4 pt-0.5">
-                  <div className="space-y-3 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Avatar className="h-7 w-7 ring-2 ring-white shadow-sm">
-                        <AvatarFallback className="text-xs font-semibold bg-gradient-to-br from-[#AEBFC3]/20 to-slate-200 text-[#5D6E73]">
-                          {activity.user?.name?.charAt(0).toUpperCase() || activity.user?.email?.charAt(0).toUpperCase() || 'U'}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="flex flex-col">
-                        <span className="font-semibold text-sm text-[#546A7A]">
-                          {activity.user?.name || activity.user?.email?.split('@')[0] || 'Unknown User'}
-                        </span>
-                        {ticket?.zone?.name && (activity.user?.role === 'ZONE_USER' || activity.user?.role === 'SERVICE_PERSON') && (
-                          <span className="text-xs text-[#757777]">Zone: {ticket.zone.name}</span>
+
+                  <div className="rounded-xl border border-slate-200/85 bg-white hover:border-[#96AEC2] hover:shadow-xs px-4 py-3 transition-all">
+                    <div
+                      className={`flex flex-col ${fullWidth ? 'md:flex-row md:items-start md:justify-between gap-3' : 'gap-2'
+                        }`}
+                    >
+                      {/* Main Event Content */}
+                      <div className="flex-1 min-w-0 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {activity.type === 'STATUS_CHANGE' ? (
+                            <>
+                              {statusVal && (
+                                <Badge
+                                  variant="outline"
+                                  className={`text-[11px] font-semibold px-2.5 py-0.5 ${getStatusBadgeClass(statusVal)}`}
+                                >
+                                  {formatStatusName(statusVal)}
+                                </Badge>
+                              )}
+                              <span className="text-xs font-semibold text-[#546A7A]">
+                                {isGenericStatus ? 'Status updated' : activity.description}
+                              </span>
+                            </>
+                          ) : activity.type === 'TICKET_CREATED' ? (
+                            <Badge
+                              variant="outline"
+                              className="text-[11px] font-semibold px-2.5 py-0.5 bg-[#82A094]/15 text-[#4F6A64] border-[#82A094]/40"
+                            >
+                              Ticket Created
+                            </Badge>
+                          ) : activity.type === 'REPORT_UPLOADED' ? (
+                            <>
+                              <Badge
+                                variant="outline"
+                                className="text-[11px] font-semibold px-2.5 py-0.5 bg-[#E17F70]/15 text-[#9E3B2D] border-[#E17F70]/40"
+                              >
+                                Service Report
+                              </Badge>
+                              <span className="text-xs font-semibold text-[#546A7A]">Uploaded service report</span>
+                            </>
+                          ) : activity.type === 'SCHEDULED' ? (
+                            <>
+                              <Badge
+                                variant="outline"
+                                className="text-[11px] font-semibold px-2.5 py-0.5 bg-[#CE9F6B]/15 text-[#976E44] border-[#CE9F6B]/40"
+                              >
+                                Scheduled
+                              </Badge>
+                              <span className="text-xs font-semibold text-[#546A7A]">{activity.description}</span>
+                            </>
+                          ) : activity.type === 'NOTE' || activity.type === 'NOTE_ADDED' ? (
+                            <>
+                              <Badge
+                                variant="outline"
+                                className="text-[11px] font-semibold px-2.5 py-0.5 bg-[#4F6A64]/10 text-[#4F6A64] border-[#82A094]/40"
+                              >
+                                Note
+                              </Badge>
+                              {!cleanNote && activity.description && (
+                                <span className="text-xs font-medium text-[#546A7A]">{activity.description}</span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="text-xs font-semibold text-[#546A7A]">{activity.description}</span>
+                          )}
+
+                          {/* Actor Inline Chip */}
+                          <span className="inline-flex items-center gap-1.5 text-[11px] text-[#757777] md:ml-1">
+                            <span className="text-slate-300 hidden sm:inline">•</span>
+                            <User className="h-3 w-3 text-[#979796]" />
+                            <span className="font-medium text-[#5D6E73]">{actorName}</span>
+                            {actorRole && (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[#5D6E73] text-[10px] font-medium">
+                                {actorRole}
+                              </span>
+                            )}
+                          </span>
+                        </div>
+
+                        {/* Clean Note */}
+                        {cleanNote && (
+                          <p className="text-xs text-[#546A7A] bg-slate-50/90 border border-slate-200/70 rounded-lg px-3 py-2 leading-relaxed">
+                            {cleanNote}
+                          </p>
                         )}
-                      </div>
-                      <Badge className="text-[10px] font-medium bg-gradient-to-r from-[#AEBFC3]/20 to-[#AEBFC3]/10 text-[#5D6E73] border-[#92A2A5] shadow-sm">
-                        {activity.user?.role?.replace('_', ' ').toLowerCase()}
-                      </Badge>
-                      {/* Show location badge only for onsite visit statuses */}
-                      {activity.type === 'STATUS_CHANGE' && activity.data.status && isOnsiteVisitStatus(activity.data.status) && ((activity.data.location || (activity.data.latitude && activity.data.longitude)) || hasLocationData(activity.data.notes)) && (
-                        <Badge className="text-[10px] font-semibold bg-gradient-to-r from-[#6F8A9D] to-[#6F8A9D] text-white border-0 shadow-sm shadow-[#6F8A9D]/25">
-                          <MapPin className="h-2.5 w-2.5 mr-1" />
-                          Location
-                        </Badge>
-                      )}
-                      {/* Show photo badge for activities with photos */}
-                      {hasPhotoData(activity.data.notes) && (
-                        <Badge className="text-[10px] font-semibold bg-gradient-to-r from-[#6F8A9D] to-[#E17F70] text-white border-0 shadow-sm shadow-[#6F8A9D]/25">
-                          <Camera className="h-2.5 w-2.5 mr-1" />
-                          Photos
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="space-y-2">
-                      <div className="text-sm text-muted-foreground">
-                        {activity.type === 'STATUS_CHANGE' ? (
-                          <>
-                            {activity.description} <Badge variant="outline" className="ml-1">{formatStatusName(activity.data.status || '')}</Badge>
-                            {activity.data.notes && getNotesWithoutPhotos(getNotesWithoutLocation(activity.data.notes)) && (
-                              <span className="block mt-1 text-xs italic">"{getNotesWithoutPhotos(getNotesWithoutLocation(activity.data.notes))}"</span>
+
+                        {/* Report Attachment */}
+                        {activity.type === 'REPORT_UPLOADED' && activity.data?.fileName && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#6F8A9D]/10 border border-[#6F8A9D]/30 rounded-lg">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <FileText className="h-4 w-4 text-[#546A7A] shrink-0" />
+                              <span className="text-xs font-medium text-[#546A7A] truncate">
+                                {activity.data.fileName}
+                              </span>
+                              {activity.data.fileSize && (
+                                <span className="text-[11px] text-[#757777] shrink-0">
+                                  ({(activity.data.fileSize / 1024).toFixed(1)} KB)
+                                </span>
+                              )}
+                            </div>
+                            {activity.data.reportId && (
+                              <a
+                                href={`/api/tickets/${ticketId}/reports/${activity.data.reportId}/download`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white border border-[#6F8A9D]/40 text-[11px] font-semibold text-[#546A7A] hover:bg-[#546A7A] hover:text-white transition-colors shrink-0"
+                              >
+                                <Download className="h-3 w-3" />
+                                Download
+                              </a>
                             )}
-                          </>
-                        ) : activity.type === 'REPORT_UPLOADED' ? (
-                          <>
-                            <span className="font-medium">Uploaded report</span>
-                            {activity.data.fileName && (
-                              <div className="mt-2 p-3 bg-[#6F8A9D]/10 border border-[#6F8A9D] rounded-lg">
-                                <div className="flex items-center gap-2">
-                                  <FileText className="h-4 w-4 text-[#546A7A]" />
-                                  <span className="text-sm font-medium text-[#546A7A]">{activity.data.fileName}</span>
-                                  {activity.data.fileSize && (
-                                    <Badge variant="secondary" className="text-xs">
-                                      {(activity.data.fileSize / 1024).toFixed(1)} KB
-                                    </Badge>
-                                  )}
-                                </div>
-                                {activity.data.reportId && (
-                                  <a
-                                    href={`/api/tickets/${ticketId}/reports/${activity.data.reportId}/download`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 mt-2 text-xs text-[#546A7A] hover:text-[#546A7A] hover:underline"
+                          </div>
+                        )}
+
+                        {/* Scheduled Activity Details */}
+                        {activity.type === 'SCHEDULED' && (
+                          <div className="rounded-lg border border-[#CE9F6B]/40 bg-[#CE9F6B]/10 px-3 py-2 text-xs">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+                              {activity.data?.scheduledDate && (
+                                <span className="inline-flex items-center gap-1.5 font-medium text-[#546A7A]">
+                                  <Calendar className="h-3.5 w-3.5 text-[#976E44] shrink-0" />
+                                  {format(new Date(activity.data.scheduledDate), 'MMM d, yyyy')}
+                                </span>
+                              )}
+                              {activity.data?.activityType && (
+                                <span className="text-[#5D6E73] font-medium truncate">
+                                  {activity.data.activityType.replace(/_/g, ' ')}
+                                </span>
+                              )}
+                              <div className="flex items-center justify-between sm:justify-end gap-2">
+                                {activity.data?.servicePerson?.name && (
+                                  <span className="inline-flex items-center gap-1 text-[#5D6E73] truncate">
+                                    <UserCheck className="h-3.5 w-3.5 text-[#976E44] shrink-0" />
+                                    {activity.data.servicePerson.name}
+                                  </span>
+                                )}
+                                {activity.data?.status && (
+                                  <Badge
+                                    variant="outline"
+                                    className={`text-[10px] px-2 py-0 shrink-0 ${getStatusBadgeClass(activity.data.status)}`}
                                   >
-                                    <Download className="h-3 w-3" />
-                                    Download Report
-                                  </a>
-                                )}
-                              </div>
-                            )}
-                          </>
-                        ) : activity.type === 'SCHEDULED' ? (
-                          <>
-                            <span className="font-medium">{activity.description}</span>
-                            {/* Scheduled Activity Premium Card */}
-                            <div className="mt-3 overflow-hidden rounded-xl border border-[#CE9F6B]/60 bg-gradient-to-br from-white via-orange-50/30 to-[#EEC1BF]/10/40 shadow-lg shadow-orange-100/50">
-                              {/* Premium Header */}
-                              <div className="bg-gradient-to-r from-[#CE9F6B] via-[#CE9F6B] to-[#976E44] px-4 py-2.5">
-                                <div className="flex items-center justify-between">
-                                  <div className="flex items-center gap-2">
-                                    <div className="p-1.5 bg-white/20 backdrop-blur-sm rounded-lg ring-1 ring-white/30">
-                                      <Calendar className="h-3.5 w-3.5 text-white" />
-                                    </div>
-                                    <span className="text-xs font-bold text-white uppercase tracking-wider">
-                                      Activity Scheduled
-                                    </span>
-                                  </div>
-                                  <Badge className={`text-[10px] font-semibold px-2 py-0.5 ${
-                                    activity.data.status === 'COMPLETED' ? 'bg-[#82A094]/100/90 text-white' :
-                                    activity.data.status === 'ACCEPTED' ? 'bg-[#96AEC2]/100/90 text-white' :
-                                    activity.data.status === 'REJECTED' ? 'bg-[#E17F70]/100/90 text-white' :
-                                    'bg-white/20 text-white'
-                                  }`}>
-                                    {activity.data.status?.replace(/_/g, ' ')}
+                                    {formatStatusName(activity.data.status)}
                                   </Badge>
-                                </div>
-                              </div>
-                              
-                              {/* Content Area */}
-                              <div className="p-4 space-y-3">
-                                {/* Service Person */}
-                                {activity.data.servicePerson && (
-                                  <div className="flex items-center gap-3">
-                                    <div className="p-2 bg-gradient-to-br from-orange-100 to-[#EEC1BF]/20 rounded-lg shadow-inner">
-                                      <UserCheck className="h-4 w-4 text-[#976E44]" />
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                      <p className="font-semibold text-[#546A7A] text-sm">
-                                        {activity.data.servicePerson.name}
-                                      </p>
-                                      <p className="text-xs text-[#757777]">
-                                        Assigned Service Person
-                                      </p>
-                                    </div>
-                                  </div>
-                                )}
-                                
-                                {/* Schedule Details */}
-                                <div className="grid grid-cols-2 gap-2">
-                                  {activity.data.scheduledDate && (
-                                    <div className="flex items-center gap-2.5 px-3 py-2 bg-[#AEBFC3]/10/80 rounded-lg border border-[#AEBFC3]/30">
-                                      <div className="p-1 bg-[#96AEC2]/20 rounded-md">
-                                        <Calendar className="h-3 w-3 text-[#6F8A9D]" />
-                                      </div>
-                                      <span className="text-xs font-medium text-[#5D6E73]">
-                                        {format(new Date(activity.data.scheduledDate), 'MMM d, yyyy')}
-                                      </span>
-                                    </div>
-                                  )}
-                                  
-                                  {activity.data.activityType && (
-                                    <div className="flex items-center gap-2.5 px-3 py-2 bg-[#AEBFC3]/10/80 rounded-lg border border-[#AEBFC3]/30">
-                                      <div className="p-1 bg-[#6F8A9D]/20 rounded-md">
-                                        <Activity className="h-3 w-3 text-[#6F8A9D]" />
-                                      </div>
-                                      <span className="text-xs font-medium text-[#5D6E73] truncate">
-                                        {activity.data.activityType.replace(/_/g, ' ')}
-                                      </span>
-                                    </div>
-                                  )}
-                                </div>
-                                
-                                {/* Notes if present */}
-                                {activity.data.notes && (
-                                  <div className="text-xs text-[#5D6E73] bg-[#AEBFC3]/10 p-2 rounded-lg border border-[#AEBFC3]/30 italic">
-                                    "{activity.data.notes}"
-                                  </div>
                                 )}
                               </div>
                             </div>
-                          </>
-                        ) : (
-                          <>
-                            {activity.description}
-                            {activity.data.content && getNotesWithoutPhotos(getNotesWithoutLocation(activity.data.content)) && (
-                              <span className="block mt-1 text-xs italic">"{getNotesWithoutPhotos(getNotesWithoutLocation(activity.data.content))}"</span>
-                            )}
-                          </>
+                          </div>
+                        )}
+
+                        {/* Compact Onsite Location */}
+                        {showLocation && (
+                          <CompactLocationStrip
+                            notes={activity.data?.notes}
+                            locationData={{
+                              location: activity.data?.location,
+                              latitude: activity.data?.latitude,
+                              longitude: activity.data?.longitude,
+                              accuracy: activity.data?.accuracy,
+                              locationSource: activity.data?.locationSource,
+                            }}
+                          />
+                        )}
+
+                        {/* Photos */}
+                        {showPhoto && (
+                          <PhotoDisplay
+                            notes={activity.data?.notes}
+                            activityId={activity.id}
+                            ticketId={ticketId}
+                          />
                         )}
                       </div>
-                      
-                      {/* Location Display for Onsite Visit Status Changes Only - Backend Address Resolution */}
-                      {activity.type === 'STATUS_CHANGE' && activity.data.status && isOnsiteVisitStatus(activity.data.status) && ((activity.data.location || (activity.data.latitude && activity.data.longitude)) || hasLocationData(activity.data.notes)) && (
-                        <LocationDisplayWithBackendAddress 
-                          notes={activity.data.notes} 
-                          activityId={activity.id}
-                          locationData={{
-                            location: activity.data.location,
-                            latitude: activity.data.latitude,
-                            longitude: activity.data.longitude,
-                            accuracy: activity.data.accuracy,
-                            locationSource: activity.data.locationSource
-                          }}
-                        />
+
+                      {/* Timestamp Column */}
+                      {isValidDate && (
+                        <div
+                          title={format(dateObj, 'PPpp')}
+                          className={`flex shrink-0 ${fullWidth
+                            ? 'md:flex-col md:items-end md:text-right md:min-w-[145px] md:border-l md:border-slate-100 md:pl-4 items-center justify-between gap-2 pt-1 md:pt-0 border-t border-slate-100 md:border-t-0'
+                            : 'items-center justify-between gap-2 pt-1 border-t border-slate-100'
+                            }`}
+                        >
+                          <time dateTime={dateObj.toISOString()} className="text-xs font-semibold text-[#546A7A]">
+                            {format(dateObj, 'h:mm a')}
+                          </time>
+                          <span className="text-[11px] text-[#757777]">{format(dateObj, 'MMM d, yyyy')}</span>
+                          {fullWidth && (
+                            <span className="text-[10px] text-[#979796]">
+                              {formatDistanceToNow(dateObj, { addSuffix: true })}
+                            </span>
+                          )}
+                        </div>
                       )}
-                      
-                      {/* Photo Display for Activities with Photos */}
-                      {hasPhotoData(activity.data.notes) && (
-                        <PhotoDisplay 
-                          notes={activity.data.notes} 
-                          activityId={activity.id}
-                          ticketId={ticketId}
-                        />
-                      )}
-                      
-                      {/* Location Display for Notes - Disabled as per requirement */}
-                      {/* Location display removed from notes as per requirement */}
                     </div>
                   </div>
-                  <div className="whitespace-nowrap text-right">
-                    <time 
-                      dateTime={activity.createdAt.toString()} 
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-[#AEBFC3]/10 to-[#AEBFC3]/20 text-[#5D6E73] text-xs font-medium rounded-lg border border-[#92A2A5]/60 shadow-sm"
-                    >
-                      <Clock className="h-3 w-3 text-[#979796]" />
-                      {format(new Date(activity.createdAt), 'MMM d, h:mm a')}
-                    </time>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </li>
-        ))}
-      </ul>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

@@ -168,9 +168,10 @@ export const updateServicePerson = async (id: number, data: UpdateServicePersonP
   }
 };
 
-export const deleteServicePerson = async (id: number): Promise<void> => {
+export const deleteServicePerson = async (id: number): Promise<any> => {
   try {
-    await apiClient.delete(`/service-persons/${id}`);
+    const response = await apiClient.delete(`/service-persons/${id}`);
+    return response.data;
   } catch (error) {
     throw error;
   }

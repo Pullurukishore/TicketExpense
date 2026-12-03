@@ -23,11 +23,11 @@ export function OptimizedSidebarWrapper(props: OptimizedSidebarWrapperProps) {
   return (
     <React.Suspense 
       fallback={
-        <div className="w-64 h-screen bg-white border-r border-[#92A2A5] animate-pulse">
-          <div className="h-20 border-b border-[#92A2A5]" />
-          <div className="p-4 space-y-3">
+        <div className="w-[216px] h-screen bg-white border-r border-[#92A2A5] animate-pulse">
+          <div className="h-14 border-b border-[#92A2A5]" />
+          <div className="p-3 space-y-2">
             {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="h-10 bg-[#AEBFC3]/20 rounded-lg" />
+              <div key={i} className="h-8 bg-[#AEBFC3]/20 rounded-lg" />
             ))}
           </div>
         </div>

@@ -323,12 +323,26 @@ export const updateServicePerson = async (req: ServicePersonRequest, res: Respon
 export const deleteServicePerson = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const userId = Number(id);
+    const force = req.query.force === 'true';
 
     // Check if service person exists
     const servicePerson = await prisma.user.findUnique({
       where: {
-        id: Number(id),
+        id: userId,
         role: 'SERVICE_PERSON'
+      },
+      include: {
+        _count: {
+          select: {
+            submittedClaims: true,
+            expenseApprovals: true,
+            assignedTickets: true,
+            serviceZones: true,
+            scheduledActivities: true,
+            attendance: true,
+          }
+        }
       }
     });
 
@@ -336,42 +350,83 @@ export const deleteServicePerson = async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Service person not found' });
     }
 
-    // Check for associated tickets or other relationships
-    const [ticketsCount, serviceZonesCount] = await Promise.all([
-      prisma.ticket.count({ where: { assignedToId: Number(id) } }),
-      prisma.servicePersonZone.count({ where: { userId: Number(id) } })
-    ]);
+    const ticketsCount = servicePerson._count?.assignedTickets || 0;
+    const expenseClaimsCount = servicePerson._count?.submittedClaims || 0;
+    const expenseApprovalsCount = servicePerson._count?.expenseApprovals || 0;
+    const hasFinancialOrWorkHistory = expenseClaimsCount > 0 || expenseApprovalsCount > 0 || ticketsCount > 0;
 
-    // If there are associated tickets, we cannot delete
-    if (ticketsCount > 0) {
-      return res.status(400).json({
-        error: 'Cannot delete service person with assigned tickets',
+    // Financial audit & work history safety:
+    // If user has submitted expense claims, tickets, or audit trails, do NOT break foreign key constraints!
+    // Safely deactivate the account and clean up active zone assignments so they no longer appear in active staff lists.
+    if (hasFinancialOrWorkHistory && !force) {
+      await prisma.$transaction([
+        // Deactivate user so they cannot login or be assigned new work
+        prisma.user.update({
+          where: { id: userId },
+          data: {
+            isActive: false,
+            zoneId: null
+          }
+        }),
+        // Clean up zone assignments so they don't block zones
+        prisma.servicePersonZone.deleteMany({
+          where: { userId: userId }
+        })
+      ]);
+
+      const historyDetails = [
+        ticketsCount > 0 ? `${ticketsCount} tickets` : null,
+        expenseClaimsCount > 0 ? `${expenseClaimsCount} expense claims` : null,
+      ].filter(Boolean).join(' and ');
+
+      return res.json({
+        success: true,
+        deactivated: true,
+        message: `Service person ${servicePerson.name || servicePerson.email} has historical records (${historyDetails}). Account was safely deactivated and unassigned from active zones to preserve work & financial audit history.`,
         details: {
           tickets: ticketsCount,
-          serviceZones: serviceZonesCount
+          expenseClaims: expenseClaimsCount,
+          serviceZonesCleaned: servicePerson._count?.serviceZones || 0
         }
       });
     }
 
-    // Use transaction for atomicity - cleanup zones and delete user together
-    await prisma.$transaction([
-      // Clean up service zone assignments first
-      prisma.servicePersonZone.deleteMany({
-        where: { userId: Number(id) }
-      }),
-      // Delete the user
-      prisma.user.delete({
-        where: { id: Number(id) }
-      })
-    ]);
+    // If force=true or no historical records, clean up dependent relations and delete
+    await prisma.$transaction(async (tx) => {
+      // 1. Remove service zone assignments
+      await tx.servicePersonZone.deleteMany({
+        where: { userId: userId }
+      });
+
+      // 2. Unassign any assigned tickets to avoid FK errors
+      await tx.ticket.updateMany({
+        where: { assignedToId: userId },
+        data: { assignedToId: null }
+      });
+
+      // 3. Delete attendance, activities if safe
+      await tx.attendance.deleteMany({
+        where: { userId: userId }
+      });
+      await tx.activitySchedule.deleteMany({
+        where: { servicePersonId: userId }
+      });
+
+      // 4. Delete user record
+      await tx.user.delete({
+        where: { id: userId }
+      });
+    });
 
     res.json({
+      success: true,
       message: 'Service person deleted successfully',
       cleanedRecords: {
-        serviceZones: serviceZonesCount
+        serviceZones: servicePerson._count?.serviceZones || 0
       }
     });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to delete service person' });
+  } catch (error: any) {
+    console.error('deleteServicePerson error:', error);
+    res.status(500).json({ error: error.message || 'Failed to delete service person' });
   }
 };

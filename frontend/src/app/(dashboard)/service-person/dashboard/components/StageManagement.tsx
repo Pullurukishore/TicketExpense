@@ -13,9 +13,11 @@ import {
   FileText,
   Users,
   Wrench,
-  Target
+  Target,
+  Receipt
 } from 'lucide-react';
 import { apiClient } from '@/lib/api/api-client';
+import ActivityExpenseModal, { ActivityExpenseContext } from '@/components/activity/ActivityExpenseModal';
 
 interface Activity {
   id: number;
@@ -182,6 +184,8 @@ export default function StageManagement({ activity, onEndActivity, getCurrentLoc
   const [stages, setStages] = useState<any[]>([]);
   const [isUpdatingStage, setIsUpdatingStage] = useState(false);
   const [stageNotes, setStageNotes] = useState('');
+  const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [expenseContext, setExpenseContext] = useState<ActivityExpenseContext | null>(null);
 
   // Get stage template for current activity type
   const stageTemplate = STAGE_TEMPLATES[activity.activityType as keyof typeof STAGE_TEMPLATES] || STAGE_TEMPLATES.OTHER;
@@ -252,9 +256,23 @@ export default function StageManagement({ activity, onEndActivity, getCurrentLoc
           location: location.address
         });
       }
-      
-      // End the activity
-      onEndActivity(activity.id);
+
+      // Prepare expense context from captured stages
+      const travelStage = stages.find((s) => s.stage === 'TRAVELING');
+      const arrivedStage = stages.find((s) => s.stage === 'ARRIVED');
+
+      const ctx: ActivityExpenseContext = {
+        activityId: activity.id,
+        activityType: activity.activityType,
+        activityTitle: activity.title,
+        fromLocation: travelStage?.location || '',
+        toLocation: arrivedStage?.location || location?.address || '',
+        location: arrivedStage?.location || location?.address || '',
+        date: new Date().toISOString().split('T')[0]
+      };
+
+      setExpenseContext(ctx);
+      setShowExpenseModal(true);
     } catch (error) {
       toast({
         title: "Activity Error",
@@ -432,14 +450,49 @@ export default function StageManagement({ activity, onEndActivity, getCurrentLoc
         )}
 
         {/* End Activity Button */}
-        <div className="text-center">
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+          <button
+            onClick={() => {
+              const travelStage = stages.find((s) => s.stage === 'TRAVELING');
+              const arrivedStage = stages.find((s) => s.stage === 'ARRIVED');
+              setExpenseContext({
+                activityId: activity.id,
+                activityType: activity.activityType,
+                activityTitle: activity.title,
+                fromLocation: travelStage?.location || '',
+                toLocation: arrivedStage?.location || '',
+                date: new Date().toISOString().split('T')[0]
+              });
+              setShowExpenseModal(true);
+            }}
+            className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-lg font-semibold flex items-center justify-center gap-2 shadow-sm"
+          >
+            <Receipt className="w-4 h-4" />
+            Claim Expense for Activity
+          </button>
+
           <button
             onClick={handleEndActivity}
-            className="bg-[#9E3B47] hover:bg-[#75242D] text-white px-8 py-3 rounded-lg font-semibold"
+            className="w-full sm:w-auto bg-[#9E3B47] hover:bg-[#75242D] text-white px-8 py-3 rounded-lg font-semibold"
           >
             End Activity
           </button>
         </div>
+
+        {/* 1-Click Expense Modal */}
+        {expenseContext && (
+          <ActivityExpenseModal
+            isOpen={showExpenseModal}
+            onClose={() => {
+              setShowExpenseModal(false);
+              onEndActivity(activity.id);
+            }}
+            context={expenseContext}
+            onSuccess={() => {
+              onEndActivity(activity.id);
+            }}
+          />
+        )}
 
         {/* Instructions */}
         <div className="mt-6 bg-[#AEBFC3]/10 border border-[#92A2A5] rounded-lg p-4">

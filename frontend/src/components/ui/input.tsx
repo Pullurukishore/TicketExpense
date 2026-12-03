@@ -7,7 +7,7 @@ export interface InputProps
   ref?: React.Ref<HTMLInputElement>;
 }
 
-const Input = ({ className, type, ref, ...props }: InputProps) => {
+const Input = ({ className, type, ref, value, ...props }: InputProps) => {
   return (
     <input
       type={type}
@@ -16,6 +16,7 @@ const Input = ({ className, type, ref, ...props }: InputProps) => {
         className
       )}
       ref={ref}
+      value={value === undefined ? '' : value}
       {...props}
     />
   );

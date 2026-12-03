@@ -192,22 +192,23 @@ const getMetricsConfig = (dashboardData: Partial<DashboardData>) => {
   return { ticketMetrics, timeMetrics, resourceMetrics };
 };
 
-// Section Header Component - Compact Kardex styling
+// Section Header Component - Sleek Divider Style
 const SectionHeader = ({ icon: Icon, title, iconGradient, badge }: { 
   icon: any; 
   title: string; 
   iconGradient: string;
   badge?: { label: string; color: string };
 }) => (
-  <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 sm:mb-4 gap-2">
-    <h3 className="text-base sm:text-lg font-bold flex items-center gap-2">
-      <div className={`p-1.5 rounded-lg bg-gradient-to-br ${iconGradient} shadow-md`}>
-        <Icon className="w-4 h-4 text-white" />
+  <div className="flex items-center justify-between mb-2.5 gap-2">
+    <div className="flex items-center gap-2 flex-1 min-w-0">
+      <div className={`p-1 rounded-md bg-gradient-to-br ${iconGradient} shadow-sm`}>
+        <Icon className="w-3.5 h-3.5 text-white" />
       </div>
-      <span className="text-[#546A7A]">{title}</span>
-    </h3>
+      <h3 className="text-xs font-bold uppercase tracking-wider text-[#546A7A] whitespace-nowrap">{title}</h3>
+      <div className="h-px flex-1 bg-slate-200/80" />
+    </div>
     {badge && (
-      <Badge className={`${badge.color} px-2.5 py-1 text-[10px] font-bold`}>
+      <Badge className={`${badge.color} px-2 py-0.5 text-[10px] font-semibold flex-shrink-0`}>
         <Zap className="w-2.5 h-2.5 mr-1" />
         {badge.label}
       </Badge>
@@ -215,48 +216,43 @@ const SectionHeader = ({ icon: Icon, title, iconGradient, badge }: {
   </div>
 );
 
-// Metric Card Component - Compact Finance Dashboard Style
+// Metric Card Component - Sleek Compact FinTech Style (~78px height, clean horizontal top row)
 const MetricCard = ({ metric, index }: { metric: any; index: number }) => (
   <div 
-    className={`bg-gradient-to-br ${metric.gradient} rounded-xl p-4 text-white shadow-lg hover:shadow-xl hover:scale-[1.02] transition-all cursor-pointer relative overflow-hidden group`}
-    style={{ animationDelay: `${index * 50}ms` }}
+    className={`bg-gradient-to-br ${metric.gradient} rounded-xl px-3.5 py-2.5 text-white shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 relative overflow-hidden group flex flex-col justify-between min-h-[78px]`}
+    style={{ animationDelay: `${index * 40}ms` }}
   >
-    {/* Decorative background circle */}
-    <div className="absolute top-0 right-0 w-20 h-20 bg-white/5 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:bg-white/10 transition-colors" />
+    {/* Subtle frosted shimmer */}
+    <div className="absolute top-0 right-0 w-16 h-16 bg-white/5 rounded-full -translate-y-1/2 translate-x-1/2 pointer-events-none group-hover:bg-white/10 transition-colors" />
     
-    <div className="relative z-10">
-      {/* Icon Badge */}
-      <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center mb-2 group-hover:bg-white/25 transition-colors">
+    <div className="relative z-10 flex items-center justify-between gap-2 mb-1">
+      <span className="text-[11px] text-white/85 font-semibold uppercase tracking-wide truncate">
+        {metric.title}
+      </span>
+      <div className="w-6 h-6 rounded-md bg-white/15 flex items-center justify-center flex-shrink-0 group-hover:bg-white/25 transition-colors">
         {metric.icon && React.createElement(metric.icon, { 
-          className: "w-4 h-4 text-white" 
+          className: "w-3.5 h-3.5 text-white" 
         })}
       </div>
-      
-      {/* Title */}
-      <div className="text-[10px] text-white/70 font-semibold uppercase tracking-wide mb-0.5">
-        {metric.title}
-      </div>
-      
-      {/* Main Value */}
-      <div className="text-xl sm:text-2xl font-bold tracking-tight">
+    </div>
+
+    <div className="relative z-10 flex items-baseline justify-between gap-2">
+      <div className="text-lg sm:text-xl font-bold tracking-tight leading-none tabular-nums">
         {metric.value}
         {metric.valueLabel && (
-          <span className="text-xs font-medium text-white/70 ml-1">{metric.valueLabel}</span>
+          <span className="text-[11px] font-medium text-white/75 ml-1">{metric.valueLabel}</span>
         )}
       </div>
-      
-      {/* Description or Subtitle */}
-      <div className="text-[10px] text-white/60 mt-0.5">
-        {metric.subtitle || metric.description}
-      </div>
-      
-      {/* Critical Badge for Unassigned */}
       {metric.critical && (
-        <div className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-bold">
+        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-white/20 text-white text-[9px] font-bold">
           <AlertTriangle className="w-2.5 h-2.5" />
-          Attention
-        </div>
+          Alert
+        </span>
       )}
+    </div>
+
+    <div className="relative z-10 text-[10px] text-white/70 font-medium truncate mt-1">
+      {metric.subtitle || metric.description}
     </div>
   </div>
 );
@@ -265,7 +261,7 @@ export default function ExecutiveSummaryCards({ dashboardData }: ExecutiveSummar
   const { ticketMetrics, timeMetrics, resourceMetrics } = getMetricsConfig(dashboardData);
 
   return (
-    <div className="space-y-6 sm:space-y-8 mb-6 sm:mb-8">
+    <div className="space-y-4 mb-5">
       {/* SECTION 1: TICKET STATUS */}
       <section>
         <SectionHeader 
@@ -274,7 +270,7 @@ export default function ExecutiveSummaryCards({ dashboardData }: ExecutiveSummar
           iconGradient="from-[#6F8A9D] to-[#546A7A]"
           badge={{ label: 'Live', color: 'bg-[#96AEC2]/20 text-[#546A7A] border border-[#96AEC2]/40' }}
         />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
           {ticketMetrics.map((metric, i) => (
             <MetricCard key={`ticket-${i}`} metric={metric} index={i} />
           ))}
@@ -289,7 +285,7 @@ export default function ExecutiveSummaryCards({ dashboardData }: ExecutiveSummar
           iconGradient="from-[#82A094] to-[#4F6A64]"
           badge={{ label: 'Business Hours', color: 'bg-[#A2B9AF]/20 text-[#4F6A64] border border-[#82A094]/30' }}
         />
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
           {timeMetrics.map((metric, i) => (
             <MetricCard key={`time-${i}`} metric={metric} index={i} />
           ))}
@@ -304,7 +300,7 @@ export default function ExecutiveSummaryCards({ dashboardData }: ExecutiveSummar
           iconGradient="from-[#E17F70] to-[#9E3B47]"
           badge={{ label: 'Capacity', color: 'bg-[#EEC1BF]/20 text-[#9E3B47] border border-[#E17F70]/30' }}
         />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
           {resourceMetrics.map((metric, i) => (
             <MetricCard key={`resource-${i}`} metric={metric} index={i} />
           ))}

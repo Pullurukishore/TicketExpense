@@ -248,7 +248,7 @@ export default function DashboardClient({
         />
 
         {/* Advanced Analytics - Status Distribution & Trends */}
-        <div className="mb-8 sm:mb-10">
+        <div className="mb-4 sm:mb-5">
           <DynamicAdvancedAnalytics 
             dashboardData={dashboardData}
             statusDistribution={statusDistribution}
@@ -258,7 +258,7 @@ export default function DashboardClient({
         </div>
 
         {/* Recent Tickets */}
-        <div className="mb-8 sm:mb-10">
+        <div className="mb-4 sm:mb-5">
           <RecentTickets 
             dashboardData={dashboardData} 
             loading={isRefreshing}
@@ -266,7 +266,7 @@ export default function DashboardClient({
         </div>
 
         {/* Zone Performance Analytics */}
-        <div className="mb-8 sm:mb-10">
+        <div className="mb-4 sm:mb-5">
           <DynamicZonePerformanceAnalytics 
             dashboardData={dashboardData} 
             onRefresh={handleRefresh} 
@@ -275,7 +275,7 @@ export default function DashboardClient({
         </div>
 
         {/* Footer Spacer */}
-        <div className="h-8" />
+        <div className="h-4" />
       </div>
     </div>
   );

@@ -44,11 +44,11 @@ export function ServicePersonActions({ person, onRefresh }: ServicePersonActions
   const handleDeleteConfirm = async () => {
     setIsDeleting(true);
     try {
-      await deleteServicePerson(person.id);
+      const response: any = await deleteServicePerson(person.id);
 
       toast({
-        title: 'Success',
-        description: 'Service person deleted successfully',
+        title: response?.deactivated ? 'Account Deactivated' : 'Success',
+        description: response?.message || 'Service person processed successfully',
       });
 
       // Refresh the data instead of reloading the page
@@ -60,7 +60,7 @@ export function ServicePersonActions({ person, onRefresh }: ServicePersonActions
     } catch (error: any) {
       toast({
         title: 'Error',
-        description: error.message || 'Failed to delete service person',
+        description: error.response?.data?.error || error.message || 'Failed to delete service person',
         variant: 'destructive',
       });
     } finally {

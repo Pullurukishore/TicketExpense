@@ -167,58 +167,54 @@ export function Header({ onMenuClick, className, isMobile = false, sidebarOpen =
       suppressHydrationWarning
     >
       {/* Top gradient accent - Kardex brand colors */}
-      <div className="absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-[#96AEC2] via-[#82A094] to-[#CE9F6B]">
+      <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#96AEC2] via-[#82A094] to-[#CE9F6B]">
         <div className="absolute inset-0 bg-gradient-to-r from-[#96AEC2] via-[#82A094] to-[#CE9F6B] blur-sm opacity-50" />
       </div>
       
       <div className={cn(
         "relative flex items-center justify-between",
-        isMobile ? "h-18 px-5" : "h-[76px] px-8"
+        isMobile ? "h-14 px-3" : "h-14 px-5"
       )}>
         {/* Left section */}
         <div 
-          className="flex items-center gap-4 transition-all duration-200 ease-out"
+          className="flex items-center gap-3 transition-all duration-200 ease-out"
         >
           {showSidebar && (
             <Button
               variant="ghost"
               size="icon"
               className={cn(
-                "lg:hidden rounded-xl",
+                "lg:hidden rounded-lg",
                 "text-[#6F8A9D] hover:text-[#546A7A]",
                 "hover:bg-gradient-to-br hover:from-[#96AEC2]/10 hover:to-[#96AEC2]/5",
-                "hover:shadow-lg hover:shadow-[#96AEC2]/10",
-                "transition-all duration-300",
+                "transition-all duration-200",
                 "border border-transparent hover:border-[#96AEC2]/20",
-                isMobile ? "h-11 w-11" : "h-10 w-10"
+                "h-9 w-9"
               )}
               onClick={onMenuClick}
             >
-              <Menu className={cn(
-                "transition-transform duration-200",
-                isMobile ? "h-6 w-6" : "h-5 w-5"
-              )} />
+              <Menu className="h-5 w-5 transition-transform duration-200" />
               <span className="sr-only">Toggle menu</span>
             </Button>
           )}
           
-          {/* Title section with enhanced styling */}
-          <div className="flex items-center gap-4">
+          {/* Title section with compact styling */}
+          <div className="flex items-center gap-3">
             <div className="relative group">
               {/* Decorative element */}
-              <div className="absolute -left-3 top-1/2 -translate-y-1/2 w-1 h-8 bg-gradient-to-b from-[#96AEC2] via-[#82A094] to-[#CE9F6B] rounded-full opacity-80" />
+              <div className="absolute -left-2.5 top-1/2 -translate-y-1/2 w-1 h-6 bg-gradient-to-b from-[#96AEC2] via-[#82A094] to-[#CE9F6B] rounded-full opacity-80" />
               
-              <div className="pl-2">
-                <h1 className="text-xl sm:text-2xl lg:text-[1.75rem] font-bold tracking-tight leading-tight">
+              <div className="pl-1.5">
+                <h1 className="text-base sm:text-lg lg:text-xl font-bold tracking-tight leading-tight">
                   <span className="bg-gradient-to-r from-[#546A7A] via-[#6F8A9D] to-[#82A094] bg-clip-text text-transparent">
                     Kardex
                   </span>
-                  <span className="text-[#96AEC2]/30 mx-2 font-light">|</span>
+                  <span className="text-[#96AEC2]/30 mx-1.5 font-light">|</span>
                   <span className="bg-gradient-to-r from-[#6F8A9D] via-[#82A094] to-[#CE9F6B] bg-clip-text text-transparent">
                     Field Service
                   </span>
                 </h1>
-                <p className="text-[11px] font-medium text-[#6F8A9D]/60 tracking-wide uppercase mt-0.5 hidden sm:block">
+                <p className="text-[10px] font-medium text-[#6F8A9D]/60 tracking-wide uppercase leading-none hidden sm:block">
                   Management System
                 </p>
               </div>
@@ -228,7 +224,7 @@ export function Header({ onMenuClick, className, isMobile = false, sidebarOpen =
 
         {/* Right section */}
         <div 
-          className="flex items-center gap-4 transition-all duration-200 ease-out"
+          className="flex items-center gap-3 transition-all duration-200 ease-out"
         >
           {/* User dropdown */}
           <DropdownMenu>
@@ -236,38 +232,23 @@ export function Header({ onMenuClick, className, isMobile = false, sidebarOpen =
               <Button
                 variant="ghost"
                 className={cn(
-                  "rounded-2xl transition-all duration-300",
+                  "rounded-xl transition-all duration-200",
                   "hover:bg-gradient-to-r hover:from-[#96AEC2]/[0.08] hover:via-white hover:to-[#82A094]/[0.05]",
-                  "hover:shadow-xl hover:shadow-[#96AEC2]/10",
                   "border border-transparent hover:border-[#96AEC2]/15",
                   "group",
-                  isMobile ? "h-12 px-2" : "h-14 px-4"
+                  isMobile ? "h-10 px-2" : "h-11 px-2.5"
                 )}
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5">
                   <div className="relative">
-                    {/* Avatar ambient glow */}
-                    <div className={cn(
-                      "absolute -inset-1.5 rounded-full opacity-0 group-hover:opacity-60 transition-all duration-500 blur-lg",
-                      "bg-gradient-to-br",
-                      getAvatarGradient(user?.role)
-                    )} />
-                    
-                    {/* Avatar ring animation on hover */}
-                    <div className={cn(
-                      "absolute -inset-1 rounded-full opacity-0 group-hover:opacity-100 transition-all duration-300",
-                      "ring-2 ring-[#96AEC2]/20"
-                    )} />
-                    
                     <Avatar className={cn(
-                      "relative ring-2 ring-offset-2 ring-offset-white shadow-lg transition-all duration-300",
+                      "relative ring-2 ring-offset-1 ring-offset-white shadow-sm transition-all duration-200",
                       "ring-[#96AEC2]/25 group-hover:ring-[#6F8A9D]/40",
-                      "group-hover:scale-110",
-                      isMobile ? "h-9 w-9" : "h-11 w-11"
+                      isMobile ? "h-8 w-8" : "h-9 w-9"
                     )}>
                       <AvatarFallback className={cn(
                         "bg-gradient-to-br text-white font-bold",
-                        isMobile ? "text-sm" : "text-base",
+                        "text-sm",
                         getAvatarGradient(user?.role)
                       )}>
                         {getEmailInitial()}
@@ -276,15 +257,11 @@ export function Header({ onMenuClick, className, isMobile = false, sidebarOpen =
                     
                     {/* Online status indicator */}
                     <div className={cn(
-                      "absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full border-[2.5px] border-white shadow-md transition-all duration-300",
+                      "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white shadow-sm transition-all duration-200",
                       isOnline 
                         ? "bg-gradient-to-br from-[#82A094] to-[#4F6A64]" 
                         : "bg-[#979796]"
-                    )}>
-                      {isOnline && (
-                        <div className="absolute inset-0 rounded-full bg-[#82A094] animate-ping opacity-40" style={{ animationDuration: '2s' }} />
-                      )}
-                    </div>
+                    )} />
                   </div>
                   
                   <div className={cn(

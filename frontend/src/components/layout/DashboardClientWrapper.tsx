@@ -9,12 +9,12 @@ import { UserRole } from '@/types/user.types';
 // Dynamic imports for heavy components - reduces initial bundle
 const Sidebar = dynamic(() => import('@/components/layout/Sidebar').then(mod => mod.Sidebar), {
   ssr: false,
-  loading: () => <div className="w-64 h-full bg-[#F4F7F9] animate-pulse" />
+  loading: () => <div className="w-[216px] h-full bg-[#F4F7F9] animate-pulse" />
 });
 
 const Header = dynamic(() => import('@/components/layout/Header').then(mod => mod.Header), {
   ssr: false,
-  loading: () => <div className="h-[76px] w-full bg-white animate-pulse" />
+  loading: () => <div className="h-14 w-full bg-white animate-pulse" />
 });
 
 interface DashboardClientWrapperProps {
@@ -71,14 +71,14 @@ export function DashboardClientWrapper({ children, userRole }: DashboardClientWr
         />
       )}
 
-      {/* Sidebar - fixed position, edge-to-edge like Finance */}
+      {/* Sidebar - slim fixed position for maximum workspace */}
       {showSidebar && (
         <div
           className={cn(
             "fixed inset-y-0 left-0 z-[60] print:hidden transition-all duration-300 ease-out",
             isMobile 
-              ? cn("w-80", sidebarOpen ? "translate-x-0" : "-translate-x-full")
-              : cn(isCollapsed ? "w-[72px]" : "w-64", "hidden lg:block")
+              ? cn("w-64", sidebarOpen ? "translate-x-0" : "-translate-x-full")
+              : cn(isCollapsed ? "w-[60px]" : "w-[216px]", "hidden lg:block")
           )}
         >
           <Sidebar 
@@ -91,7 +91,7 @@ export function DashboardClientWrapper({ children, userRole }: DashboardClientWr
         </div>
       )}
       
-      {/* Main content - no extra padding/gaps like Finance */}
+      {/* Main content - maximizes usable screen space */}
       <div 
         className={cn(
           "flex flex-col h-screen overflow-hidden transition-all duration-300 ease-out relative z-10",
@@ -100,8 +100,8 @@ export function DashboardClientWrapper({ children, userRole }: DashboardClientWr
             : isMobile 
               ? "ml-0" 
               : isCollapsed 
-                ? "lg:ml-[72px]"
-                : "lg:ml-64"
+                ? "lg:ml-[60px]"
+                : "lg:ml-[216px]"
         )}
       >
         <Header 
@@ -113,7 +113,7 @@ export function DashboardClientWrapper({ children, userRole }: DashboardClientWr
         />
         
         <main className="flex-1 overflow-y-auto">
-          <div className={cn("min-h-full", pathname?.includes('/contracts') ? (isMobile ? "p-1.5" : "p-2 sm:p-2.5") : (isMobile ? "p-3" : "p-4"))}>
+          <div className={cn("min-h-full", pathname?.includes('/contracts') ? (isMobile ? "p-1.5" : "p-2 sm:p-2.5") : (isMobile ? "p-2.5" : "p-2.5 sm:p-3"))}>
             {/* Page transition */}
             <div
               key={pageKey}

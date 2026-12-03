@@ -241,38 +241,36 @@ export default function RecentTickets({ dashboardData, loading }: RecentTicketsP
   const tickets = dashboardData?.recentTickets?.slice(0, 6) || [];
 
   return (
-    <Card className="relative overflow-hidden bg-white border-0 shadow-xl rounded-2xl sm:rounded-3xl">
+    <Card className="relative overflow-hidden bg-white border border-[#96AEC2]/20 shadow-sm rounded-xl">
       {/* Background decorations */}
-      <div className="absolute -top-32 -right-32 w-64 h-64 bg-[#CE9F6B]/5 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-[#96AEC2]/5 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -top-24 -right-24 w-48 h-48 bg-[#CE9F6B]/5 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-20 -left-20 w-40 h-40 bg-[#96AEC2]/5 rounded-full blur-3xl pointer-events-none" />
       
-      <CardHeader className="relative z-10 pb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <CardHeader className="relative z-10 px-4 py-3 pb-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="min-w-0 flex-1">
-            <CardTitle className="flex items-center gap-3 text-xl sm:text-2xl font-bold">
-              <div className="relative">
-                <div className="p-2.5 sm:p-3 bg-gradient-to-br from-[#CE9F6B] via-rose-500 to-[#E17F70] rounded-xl sm:rounded-2xl shadow-lg shadow-orange-500/25">
-                  <Ticket className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
-                </div>
+            <CardTitle className="flex items-center gap-2 text-base sm:text-lg font-bold">
+              <div className="p-1.5 bg-gradient-to-br from-[#CE9F6B] via-rose-500 to-[#E17F70] rounded-lg shadow-sm">
+                <Ticket className="w-4 h-4 text-white" />
               </div>
               <span className="text-[#546A7A]">Recent Activity</span>
             </CardTitle>
-            <CardDescription className="text-sm sm:text-base mt-2 text-[#757777] ml-14 sm:ml-16">
+            <CardDescription className="text-xs mt-0.5 text-[#757777] ml-9">
               Latest support requests and ticket updates
             </CardDescription>
           </div>
           
-          <div className="flex items-center gap-2 sm:gap-3 flex-wrap ml-14 sm:ml-0">
-            <Badge className="bg-[#CE9F6B]/20 text-[#976E44] border border-[#CE9F6B]/50 px-3 py-1.5 text-xs font-semibold">
-              <div className="w-1.5 h-1.5 bg-[#CE9F6B]/100 rounded-full mr-2 animate-pulse" />
-              <Zap className="w-3 h-3 mr-1" />
+          <div className="flex items-center gap-2 flex-wrap ml-9 sm:ml-0">
+            <Badge className="bg-[#CE9F6B]/15 text-[#976E44] border border-[#CE9F6B]/40 px-2 py-0.5 text-[10px] font-semibold">
+              <div className="w-1.5 h-1.5 bg-[#CE9F6B]/100 rounded-full mr-1.5 animate-pulse" />
+              <Zap className="w-2.5 h-2.5 mr-1" />
               Live
             </Badge>
             
             <Button 
               variant="outline" 
               onClick={() => router.push(getTicketsRoute())}
-              className="bg-white hover:bg-[#CE9F6B]/10 border-[#CE9F6B] text-[#976E44] hover:text-[#976E44] flex items-center gap-2 text-xs sm:text-sm font-semibold shadow-sm hover:shadow-md transition-all duration-300 rounded-xl"
+              className="bg-white hover:bg-[#CE9F6B]/10 border-[#CE9F6B] text-[#976E44] hover:text-[#976E44] flex items-center gap-1.5 text-xs font-semibold shadow-sm rounded-lg h-7 px-2.5"
               size="sm"
             >
               <Eye className="w-3.5 h-3.5" />
@@ -282,18 +280,16 @@ export default function RecentTickets({ dashboardData, loading }: RecentTicketsP
         </div>
       </CardHeader>
       
-      <CardContent className="relative z-10 pt-0">
+      <CardContent className="relative z-10 px-4 pb-4 pt-0">
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-4">
-            <div className="relative">
-              <div className="p-4 bg-gradient-to-br from-orange-100 to-[#EEC1BF]/20 rounded-2xl">
-                <RefreshCw className="h-8 w-8 animate-spin text-[#CE9F6B]" />
-              </div>
+          <div className="flex flex-col items-center justify-center py-10 gap-3">
+            <div className="p-3 bg-gradient-to-br from-orange-100 to-[#EEC1BF]/20 rounded-xl">
+              <RefreshCw className="h-6 w-6 animate-spin text-[#CE9F6B]" />
             </div>
-            <span className="text-[#757777] font-medium">Loading tickets...</span>
+            <span className="text-xs text-[#757777] font-medium">Loading tickets...</span>
           </div>
         ) : tickets.length > 0 ? (
-          <div className="space-y-3">
+          <div className="space-y-2">
             {tickets.map((ticket, index) => {
               const statusStyles = getStatusStyles(ticket.status);
               const priorityStyles = getPriorityStyles(ticket.priority);
@@ -301,66 +297,59 @@ export default function RecentTickets({ dashboardData, loading }: RecentTicketsP
               return (
                 <div 
                   key={ticket.id} 
-                  className="group relative p-4 sm:p-5 bg-gradient-to-r from-white to-[#AEBFC3]/10/50 border border-[#92A2A5]/60 rounded-xl sm:rounded-2xl hover:border-[#CE9F6B]/60 hover:shadow-lg hover:shadow-orange-100/50 transition-all duration-300 cursor-pointer"
+                  className="group relative px-3.5 py-2.5 bg-gradient-to-r from-white to-[#AEBFC3]/10/50 border border-[#92A2A5]/40 rounded-lg hover:border-[#CE9F6B]/60 hover:shadow-sm transition-all duration-200 cursor-pointer"
                   onClick={() => router.push(getTicketsRoute(ticket.id.toString()))}
-                  style={{ animationDelay: `${index * 50}ms` }}
+                  style={{ animationDelay: `${index * 40}ms` }}
                 >
                   {/* Status indicator line */}
-                  <div className={`absolute left-0 top-4 bottom-4 w-1 rounded-full ${statusStyles.dot} opacity-60 group-hover:opacity-100 transition-opacity`} />
+                  <div className={`absolute left-0 top-2.5 bottom-2.5 w-1 rounded-full ${statusStyles.dot} opacity-70 group-hover:opacity-100 transition-opacity`} />
                   
-                  <div className="flex items-start sm:items-center gap-4 ml-3">
-                    {/* Content */}
-                    <div className="flex-1 min-w-0 space-y-2 sm:space-y-0 sm:flex sm:items-center sm:gap-4">
-                      {/* Title and badges row */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 mb-1.5 sm:mb-0">
-                          <h4 className="font-semibold text-[#546A7A] text-sm sm:text-base group-hover:text-[#976E44] transition-colors truncate max-w-[200px] sm:max-w-none">
-                            {ticket.title}
-                          </h4>
-                          
-                          {/* Badges - responsive layout */}
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge className={`${statusStyles.bg} ${statusStyles.text} ${statusStyles.border} border text-[10px] sm:text-xs font-medium px-2 py-0.5`}>
-                              {formatStatus(ticket.status)}
-                            </Badge>
-                            <Badge className={`${priorityStyles.bg} ${priorityStyles.text} ${priorityStyles.border} border text-[10px] sm:text-xs font-medium px-2 py-0.5`}>
-                              {formatPriority(ticket.priority)}
-                            </Badge>
-                          </div>
-                        </div>
+                  <div className="flex items-center justify-between gap-3 ml-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
+                        <h4 className="font-semibold text-[#546A7A] text-sm group-hover:text-[#976E44] transition-colors truncate max-w-[240px] sm:max-w-md">
+                          {ticket.title}
+                        </h4>
                         
-                        {/* Info row */}
-                        <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm text-[#757777]">
-                          <span className="flex items-center gap-1.5">
-                            <Building2 className="w-3 h-3 text-[#979796]" />
-                            <span className="truncate max-w-[120px] sm:max-w-[200px]">{ticket.customer.companyName}</span>
-                          </span>
-                          
-                          {ticket.asset && (
-                            <span className="flex items-center gap-1.5">
-                              <Cpu className="w-3 h-3 text-[#979796]" />
-                              <span className="truncate max-w-[80px] sm:max-w-[120px]">{ticket.asset.model}</span>
-                            </span>
-                          )}
-                          
-                          <span className="flex items-center gap-1">
-                            <Clock className="w-3 h-3 text-[#979796]" />
-                            {new Date(ticket.createdAt).toLocaleDateString('en-US', {
-                              month: 'short',
-                              day: 'numeric'
-                            })}
-                          </span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <Badge className={`${statusStyles.bg} ${statusStyles.text} ${statusStyles.border} border text-[10px] font-medium px-1.5 py-0`}>
+                            {formatStatus(ticket.status)}
+                          </Badge>
+                          <Badge className={`${priorityStyles.bg} ${priorityStyles.text} ${priorityStyles.border} border text-[10px] font-medium px-1.5 py-0`}>
+                            {formatPriority(ticket.priority)}
+                          </Badge>
                         </div>
+                      </div>
+                      
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-[#757777]">
+                        <span className="flex items-center gap-1">
+                          <Building2 className="w-3 h-3 text-[#979796]" />
+                          <span className="truncate max-w-[140px] sm:max-w-[220px]">{ticket.customer.companyName}</span>
+                        </span>
+                        
+                        {ticket.asset && (
+                          <span className="flex items-center gap-1">
+                            <Cpu className="w-3 h-3 text-[#979796]" />
+                            <span className="truncate max-w-[100px] sm:max-w-[140px]">{ticket.asset.model}</span>
+                          </span>
+                        )}
+                        
+                        <span className="flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-[#979796]" />
+                          {new Date(ticket.createdAt).toLocaleDateString('en-US', {
+                            month: 'short',
+                            day: 'numeric'
+                          })}
+                        </span>
                       </div>
                     </div>
                     
-                    {/* Arrow button */}
                     <Button 
                       variant="ghost" 
                       size="sm"
-                      className="flex-shrink-0 text-[#979796] hover:text-[#976E44] hover:bg-[#CE9F6B]/10 p-2 rounded-lg opacity-0 group-hover:opacity-100 transition-all duration-300"
+                      className="flex-shrink-0 text-[#979796] hover:text-[#976E44] hover:bg-[#CE9F6B]/10 p-1.5 h-7 w-7 rounded-md opacity-0 group-hover:opacity-100 transition-all duration-200"
                     >
-                      <ArrowUpRight className="w-5 h-5" />
+                      <ArrowUpRight className="w-4 h-4" />
                     </Button>
                   </div>
                 </div>
@@ -368,24 +357,25 @@ export default function RecentTickets({ dashboardData, loading }: RecentTicketsP
             })}
           </div>
         ) : (
-          <div className="text-center py-16 space-y-4">
+          <div className="text-center py-10 space-y-3">
             <div className="relative inline-flex">
-              <div className="p-5 bg-gradient-to-br from-[#AEBFC3]/20 to-slate-200 rounded-2xl">
-                <Ticket className="h-10 w-10 text-[#979796]" />
+              <div className="p-3.5 bg-gradient-to-br from-[#AEBFC3]/20 to-slate-200 rounded-xl">
+                <Ticket className="h-7 w-7 text-[#979796]" />
               </div>
-              <div className="absolute -top-1 -right-1 p-2 bg-[#82A094]/20 rounded-full border-2 border-white">
-                <Sparkles className="w-4 h-4 text-[#4F6A64]" />
+              <div className="absolute -top-1 -right-1 p-1.5 bg-[#82A094]/20 rounded-full border-2 border-white">
+                <Sparkles className="w-3 h-3 text-[#4F6A64]" />
               </div>
             </div>
-            <div className="space-y-1">
-              <p className="text-lg font-semibold text-[#5D6E73]">All caught up!</p>
-              <p className="text-sm text-[#757777]">No recent tickets found</p>
+            <div className="space-y-0.5">
+              <p className="text-base font-semibold text-[#5D6E73]">All caught up!</p>
+              <p className="text-xs text-[#757777]">No recent tickets found</p>
             </div>
             <Button 
               onClick={() => router.push(getTicketsRoute())}
-              className="bg-gradient-to-r from-[#CE9F6B] to-[#E17F70] hover:from-[#976E44] hover:to-[#9E3B47] text-white font-semibold mt-2 rounded-xl shadow-lg shadow-orange-500/25 hover:shadow-orange-500/40 transition-all"
+              size="sm"
+              className="bg-gradient-to-r from-[#CE9F6B] to-[#E17F70] hover:from-[#976E44] hover:to-[#9E3B47] text-white font-semibold mt-1 rounded-lg shadow-sm"
             >
-              <Eye className="w-4 h-4 mr-2" />
+              <Eye className="w-3.5 h-3.5 mr-1.5" />
               Browse All Tickets
             </Button>
           </div>

@@ -374,15 +374,58 @@ export default function NewExpensePage() {
         setIsEditMode(true);
         loadExpenseForEdit(targetId);
       } else {
-        // Auto-fill from ticket integration query params
+        // Auto-fill from ticket or any activity schedule integration query params
         const ticketNoParam = params.get('ticketNo');
         if (ticketNoParam) setTicketNo(ticketNoParam);
         const customerParam = params.get('customer');
         if (customerParam) setCustomer(customerParam);
         const machineNoParam = params.get('machineNo');
         if (machineNoParam) setMachineNo(machineNoParam);
-        const locationParam = params.get('location');
+        const locationParam = params.get('location') || params.get('place');
         if (locationParam) setPlace(locationParam);
+
+        // Auto-fill Activity Purpose
+        const purposeParam = params.get('purpose');
+        if (purposeParam) {
+          if (SITE_PURPOSES.includes(purposeParam)) {
+            setPurpose(purposeParam);
+          } else {
+            setPurpose('Other');
+            setCustomPurpose(purposeParam);
+          }
+        }
+
+        // Auto-fill Travel Route (From -> To -> KM) if provided by activity tracker
+        const fromParam = params.get('from') || params.get('fromLocation');
+        const toParam = params.get('to') || params.get('toLocation');
+        const kmParam = params.get('km') || params.get('distanceKm');
+        const modeParam = (params.get('mode') || params.get('travelMode') || 'BIKE').toUpperCase();
+
+        if (fromParam || toParam || kmParam) {
+          const parsedKm = parseFloat(kmParam) || 0;
+          const defaultRate = DEFAULT_BIKE_RATE;
+          const calculatedAmt = parsedKm > 0 ? (parsedKm * defaultRate).toFixed(2) : '';
+
+          setItems([
+            {
+              id: 1,
+              category: 'TRAVELLING',
+              travelMode: modeParam || 'BIKE',
+              fromLocation: fromParam || '',
+              toLocation: toParam || locationParam || '',
+              fromCoords: null,
+              toCoords: null,
+              distanceKm: kmParam || '',
+              isRoundTrip: params.get('roundTrip') === 'true',
+              ratePerKm: defaultRate,
+              amount: calculatedAmt,
+              currency: 'INR',
+              merchant: '',
+              expenseDate: new Date().toISOString().split('T')[0],
+              description: params.get('activityTitle') ? `Travel for activity: ${params.get('activityTitle')}` : '',
+            }
+          ]);
+        }
       }
     }
   }, []);

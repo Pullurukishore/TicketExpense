@@ -107,13 +107,12 @@ const MemoizedNavItem = React.memo(({
           aria-expanded={hasChildren ? isExpanded : undefined}
           aria-label={item.title}
           className={cn(
-            "group relative flex items-center rounded-xl w-full focus:outline-none focus:ring-2 focus:ring-[#6F8A9D]/50 focus:ring-offset-2 focus:ring-offset-transparent",
-            "transition-all duration-200 ease-out hover:translate-x-[3px] active:scale-[0.98]",
-            isMobile ? "px-3 py-3 text-base font-medium min-h-[56px]" : "px-2.5 py-2.5 text-sm font-medium",
+            "group relative flex items-center rounded-lg w-full focus:outline-none focus:ring-2 focus:ring-[#6F8A9D]/50 focus:ring-offset-1 focus:ring-offset-transparent",
+            "transition-all duration-200 ease-out hover:translate-x-[2px] active:scale-[0.98]",
+            isMobile ? "px-2.5 py-2.5 text-sm font-medium min-h-[44px]" : "px-2 py-1.5 text-[13px] font-medium",
             isActive && !hasChildren
-              ? "bg-gradient-to-r from-[#6F8A9D] via-[#6F8A9D] to-[#96AEC2] text-white shadow-lg shadow-[#6F8A9D]/30"
-              : "text-[#4F5B5F] hover:text-white hover:bg-gradient-to-r hover:from-[#E17F70] hover:to-[#CE9F6B] hover:shadow-lg hover:shadow-[#E17F70]/30",
-            level > 0 && !isMobile ? `pl-${level * 2 + 2.5}` : "",
+              ? "bg-gradient-to-r from-[#6F8A9D] via-[#6F8A9D] to-[#96AEC2] text-white shadow-sm"
+              : "text-[#4F5B5F] hover:text-white hover:bg-gradient-to-r hover:from-[#E17F70] hover:to-[#CE9F6B] hover:shadow-sm",
             isMobile ? "touch-manipulation" : ""
           )}
           title={collapsed && !isMobile ? item.title : undefined}
@@ -121,37 +120,37 @@ const MemoizedNavItem = React.memo(({
           {/* Active indicator line */}
           {!hasChildren && isActive && (
             <div
-              className="absolute left-0 top-1/2 h-8 w-1.5 -translate-y-1/2 rounded-r-full bg-white/80 shadow-lg shadow-white/50 transition-all duration-300"
+              className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-white/90 shadow-sm transition-all duration-200"
             />
           )}
           
           {/* Icon container */}
           <div className={cn(
-            "flex-shrink-0 rounded-xl transition-all duration-300 relative z-10 flex items-center justify-center",
-            isMobile ? "h-10 w-10" : "h-9 w-9",
+            "flex-shrink-0 rounded-lg transition-all duration-200 relative z-10 flex items-center justify-center",
+            isMobile ? "h-8 w-8" : "h-7 w-7",
             isActive && !hasChildren
-              ? "bg-white/20 shadow-inner backdrop-blur-sm"
-              : cn(item.iconBgColor, "group-hover:bg-white/20 group-hover:shadow-lg group-hover:scale-110")
+              ? "bg-white/20 shadow-inner"
+              : cn(item.iconBgColor, "group-hover:bg-white/20")
           )}>
             <Icon
               className={cn(
-                "transition-all duration-300",
-                isMobile ? "h-5 w-5" : "h-4 w-4",
+                "transition-all duration-200",
+                isMobile ? "h-4 w-4" : "h-3.5 w-3.5",
                 isActive && !hasChildren
-                  ? "text-white drop-shadow-sm"
-                  : cn(item.iconColor, "group-hover:text-white group-hover:scale-110")
+                  ? "text-white"
+                  : cn(item.iconColor, "group-hover:text-white")
               )}
             />
           </div>
           
           {(!collapsed || isMobile) && (
             <span className={cn(
-              "flex flex-1 items-center justify-between relative z-10",
-              isMobile ? "ml-3" : "ml-2.5"
+              "flex flex-1 items-center justify-between relative z-10 min-w-0",
+              isMobile ? "ml-2.5" : "ml-2"
             )}>
               <span className={cn(
                 "truncate font-semibold text-left tracking-tight",
-                isMobile ? "text-base" : "text-sm"
+                isMobile ? "text-sm" : "text-[13px]"
               )}>
                 {item.title}
               </span>
@@ -159,12 +158,12 @@ const MemoizedNavItem = React.memo(({
               {hasChildren && (
                 <span
                   className={cn(
-                    "ml-2 transition-transform duration-200",
+                    "ml-1.5 transition-transform duration-200 flex-shrink-0",
                     isExpanded ? "rotate-180" : "rotate-0"
                   )}
                 >
                   <ChevronDown className={cn(
-                    "h-4 w-4 transition-colors",
+                    "h-3.5 w-3.5 transition-colors",
                     isActive ? "text-white/70" : "text-[#757777]"
                   )} />
                 </span>
@@ -172,8 +171,8 @@ const MemoizedNavItem = React.memo(({
               
               {item.badge && (
                 <span className={cn(
-                  "ml-2 rounded-full bg-gradient-to-r from-[#6F8A9D] to-[#96AEC2] font-bold text-white shadow-lg shadow-[#6F8A9D]/30",
-                  isMobile ? "px-3 py-1.5 text-sm" : "px-2.5 py-1 text-xs"
+                  "ml-1.5 rounded-full bg-gradient-to-r from-[#6F8A9D] to-[#96AEC2] font-bold text-white shadow-sm",
+                  isMobile ? "px-2 py-0.5 text-xs" : "px-1.5 py-0.5 text-[10px]"
                 )}>
                   {item.badge}
                 </span>
@@ -184,8 +183,8 @@ const MemoizedNavItem = React.memo(({
           {/* Tooltip when collapsed */}
           {collapsed && !isMobile && (
             <div className={cn(
-              "pointer-events-none absolute left-full ml-3 whitespace-nowrap rounded-xl bg-[#546A7A] px-3 py-2.5 text-xs font-semibold text-white shadow-2xl z-[100]",
-              "opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200"
+              "pointer-events-none absolute left-full ml-2.5 whitespace-nowrap rounded-lg bg-[#546A7A] px-2.5 py-1.5 text-xs font-semibold text-white shadow-xl z-[100]",
+              "opacity-0 translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200"
             )}>
               {item.title}
               <div className="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 w-2 h-2 bg-[#546A7A] rotate-45" />
@@ -199,11 +198,11 @@ const MemoizedNavItem = React.memo(({
         className={cn(
           "overflow-hidden transition-all duration-200",
           hasChildren && isExpanded ? "opacity-100 max-h-[1000px]" : "opacity-0 max-h-0",
-          !isMobile && "ml-4 pl-3 border-l-2 border-[#6F8A9D]/20"
+          !isMobile && "ml-3 pl-2 border-l border-[#6F8A9D]/20"
         )}
       >
         {hasChildren && (
-          <div className="pt-1 space-y-0.5">
+          <div className="pt-0.5 space-y-0.5">
             {item.children?.map((child) => (
               <MemoizedNavItem
                 key={child.href}
@@ -416,34 +415,31 @@ export function Sidebar({
 
       {/* Header */}
       <div className={cn(
-        "relative flex items-center justify-between border-b border-[#96AEC2]/10",
+        "relative flex items-center justify-between border-b border-[#96AEC2]/15",
         "bg-[#F4F7F9]",
-        isMobile ? "h-16 px-5" : "h-[76px] px-3"
+        isMobile ? "h-14 px-4" : "h-14 px-2.5"
       )}>
-        <div suppressHydrationWarning className="flex-1 flex items-center justify-center">
+        <div suppressHydrationWarning className={cn("flex-1 flex items-center", collapsed && !isMobile ? "justify-center" : "justify-start pl-1")}>
           {(!collapsed || isMobile) && (
-            <div className="flex items-center gap-2.5 transition-all duration-300">
+            <div className="flex items-center gap-2 transition-all duration-300">
               <div className="relative group">
-                <div className="absolute -inset-1 bg-gradient-to-br from-[#96AEC2]/20 to-[#82A094]/20 rounded-xl blur-lg opacity-0 group-hover:opacity-100 transition-all duration-500" />
                 <Image 
                   src="/favicon-circle.svg" 
                   alt="Kardex Logo" 
-                  width={isMobile ? 36 : 40} 
-                  height={isMobile ? 36 : 40} 
-                  className="relative rounded-xl shadow-lg shadow-[#6F8A9D]/20"
+                  width={30} 
+                  height={30} 
+                  className="relative rounded-lg shadow-sm"
                   priority
                 />
-                <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-gradient-to-br from-[#82A094] to-[#4F6A64] rounded-full border-2 border-white shadow-sm">
-                  <div className="absolute inset-0 bg-[#82A094] rounded-full animate-ping opacity-40" style={{ animationDuration: '2s' }} />
-                </div>
+                <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-gradient-to-br from-[#82A094] to-[#4F6A64] rounded-full border-2 border-white shadow-sm" />
               </div>
               <div className="flex items-center shrink-0">
                 <Image 
                   src="/kardex-only.png" 
                   alt="Kardex" 
-                  width={isMobile ? 100 : 115} 
-                  height={isMobile ? 28 : 32} 
-                  className="h-6 sm:h-7 w-auto object-contain transition-transform duration-200"
+                  width={92} 
+                  height={24} 
+                  className="h-5 w-auto object-contain transition-transform duration-200"
                   priority
                 />
               </div>
@@ -451,18 +447,15 @@ export function Sidebar({
           )}
           {collapsed && !isMobile && (
             <div className="relative group transition-all duration-300">
-              <div className="absolute -inset-1 bg-gradient-to-br from-[#96AEC2]/20 to-[#82A094]/20 rounded-xl blur-lg opacity-0 group-hover:opacity-100 transition-all duration-500" />
               <Image 
                 src="/favicon-circle.svg" 
                 alt="Kardex Logo" 
-                width={36} 
-                height={36} 
-                className="relative rounded-xl shadow-lg shadow-[#6F8A9D]/20"
+                width={28} 
+                height={28} 
+                className="relative rounded-lg shadow-sm"
                 priority
               />
-              <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-gradient-to-br from-[#82A094] to-[#4F6A64] rounded-full border-2 border-white shadow-sm">
-                <div className="absolute inset-0 bg-[#82A094] rounded-full animate-ping opacity-40" style={{ animationDuration: '2s' }} />
-              </div>
+              <div className="absolute -bottom-0.5 -right-0.5 w-2 h-2 bg-gradient-to-br from-[#82A094] to-[#4F6A64] rounded-full border border-white shadow-sm" />
             </div>
           )}
         </div>
@@ -471,20 +464,20 @@ export function Sidebar({
           variant="ghost"
           size="icon"
           className={cn(
-            "absolute right-2 rounded-xl transition-all duration-300",
-            "text-[#6F8A9D]/60 hover:text-[#6F8A9D]",
-            "hover:bg-[#96AEC2]/10 hover:shadow-md hover:shadow-[#96AEC2]/10",
+            "rounded-lg transition-all duration-200 flex-shrink-0",
+            "text-[#6F8A9D]/70 hover:text-[#546A7A]",
+            "hover:bg-[#96AEC2]/15",
             "active:scale-95",
-            isMobile ? "h-10 w-10" : "h-8 w-8"
+            isMobile ? "h-8 w-8" : collapsed ? "h-6 w-6 absolute right-0.5 top-1/2 -translate-y-1/2" : "h-7 w-7"
           )}
           onClick={() => isMobile ? onClose?.() : setCollapsed?.(!collapsed)}
         >
           {isMobile ? (
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           ) : collapsed ? (
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-3.5 w-3.5" />
           ) : (
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-3.5 w-3.5" />
           )}
         </Button>
       </div>
@@ -492,28 +485,28 @@ export function Sidebar({
       {/* Navigation Label */}
       {(!collapsed || isMobile) && (
         <div className={cn(
-          "px-5 pt-4 pb-2",
-          isMobile ? "px-6" : "px-4"
+          "pt-2.5 pb-1",
+          isMobile ? "px-4" : "px-3"
         )}>
-          <p className="text-[10px] font-bold text-[#6F8A9D]/70 uppercase tracking-widest">
+          <p className="text-[9px] font-bold text-[#6F8A9D]/70 uppercase tracking-widest">
             Navigation
           </p>
         </div>
       )}
 
       {/* Navigation */}
-      <ScrollArea className="flex-1 py-2">
+      <ScrollArea className="flex-1 py-1">
         <div suppressHydrationWarning>
           {(!collapsed || isMobile) ? (
             <nav className={cn(
-              "space-y-1",
-              isMobile ? "px-4" : "px-3"
+              "space-y-0.5",
+              isMobile ? "px-3" : "px-2"
             )}>
               {navItems}
             </nav>
           ) : (
             /* Collapsed icons only */
-            <nav className="px-2 space-y-2">
+            <nav className="px-1.5 py-1 space-y-1.5">
               {filteredNavItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = isNavItemActive(item.href, pathname, allHrefs);
@@ -523,23 +516,23 @@ export function Sidebar({
                     onClick={(e) => handleItemClick(e, item)}
                     onMouseEnter={() => preloadRoute(item.href)}
                     className={cn(
-                      "group relative flex items-center justify-center w-full h-12 rounded-xl transition-all duration-200",
-                      "hover:scale-110 active:scale-95",
+                      "group relative flex items-center justify-center w-9 h-9 mx-auto rounded-lg transition-all duration-200",
+                      "hover:scale-105 active:scale-95",
                       isActive
-                        ? "bg-gradient-to-r from-[#6F8A9D] via-[#6F8A9D] to-[#96AEC2] text-white shadow-lg shadow-[#6F8A9D]/30"
-                        : cn(item.iconBgColor, "hover:bg-gradient-to-r hover:from-[#E17F70] hover:to-[#CE9F6B] hover:shadow-lg hover:shadow-[#E17F70]/30")
+                        ? "bg-gradient-to-r from-[#6F8A9D] via-[#6F8A9D] to-[#96AEC2] text-white shadow-sm"
+                        : cn(item.iconBgColor, "hover:bg-gradient-to-r hover:from-[#E17F70] hover:to-[#CE9F6B] hover:shadow-sm")
                     )}
                     title={item.title}
                   >
                     <Icon className={cn(
-                      "h-5 w-5 transition-all",
-                      isActive ? "text-white drop-shadow-sm" : cn(item.iconColor, "group-hover:text-white")
+                      "h-4 w-4 transition-all",
+                      isActive ? "text-white" : cn(item.iconColor, "group-hover:text-white")
                     )} />
                     
                     {/* Tooltip */}
                     <div className={cn(
-                      "pointer-events-none absolute left-full ml-3 whitespace-nowrap rounded-xl bg-[#546A7A] px-3 py-2.5 text-xs font-semibold text-white shadow-2xl z-[100]",
-                      "opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200"
+                      "pointer-events-none absolute left-full ml-2.5 whitespace-nowrap rounded-lg bg-[#546A7A] px-2.5 py-1.5 text-xs font-semibold text-white shadow-xl z-[100]",
+                      "opacity-0 translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200"
                     )}>
                       {item.title}
                       <div className="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 w-2 h-2 bg-[#546A7A] rotate-45" />
@@ -552,13 +545,12 @@ export function Sidebar({
         </div>
       </ScrollArea>
 
-      {/* Switch Module Button */}
-      {user?.role !== 'EXTERNAL_USER' && (
-        <div className={cn(
-          "relative border-t border-[#96AEC2]/15",
-          "bg-[#F4F7F9]",
-          isMobile ? "px-4 py-2" : "px-3 py-2"
-        )}>
+      {/* Bottom Footer Actions - Compact */}
+      <div className={cn(
+        "relative border-t border-[#96AEC2]/15 bg-[#F4F7F9] space-y-1",
+        isMobile ? "px-3 py-2.5" : "px-2 py-2"
+      )}>
+        {user?.role !== 'EXTERNAL_USER' && (
           <button
             onClick={() => {
               if (typeof window !== 'undefined') {
@@ -569,83 +561,72 @@ export function Sidebar({
             }}
             aria-label="Switch Module"
             className={cn(
-              "group w-full flex items-center rounded-xl transition-all duration-200",
-              "focus:outline-none focus:ring-2 focus:ring-[#6F8A9D]/50 focus:ring-offset-2",
-              "hover:bg-gradient-to-r hover:from-[#96AEC2]/10 hover:to-[#82A094]/10 hover:shadow-md hover:shadow-[#96AEC2]/10 text-[#4F5B5F] hover:text-[#6F8A9D]",
-              "hover:translate-x-1 active:scale-[0.98]",
-              isMobile ? "px-3 py-3 text-base" : collapsed ? "justify-center py-2.5" : "px-2.5 py-2.5 text-sm"
+              "group relative w-full flex items-center rounded-lg transition-all duration-200",
+              "focus:outline-none focus:ring-2 focus:ring-[#6F8A9D]/50",
+              "hover:bg-gradient-to-r hover:from-[#96AEC2]/15 hover:to-[#82A094]/15 text-[#4F5B5F] hover:text-[#546A7A]",
+              isMobile ? "px-2.5 py-2 text-sm" : collapsed ? "justify-center py-1.5" : "px-2 py-1.5 text-[13px]"
             )}
           >
             <div className={cn(
-              "flex-shrink-0 rounded-xl transition-all duration-300 flex items-center justify-center",
-              "bg-[#96AEC2]/10 group-hover:bg-[#96AEC2]/20 group-hover:shadow-lg group-hover:scale-110",
-              isMobile ? "h-10 w-10" : "h-9 w-9"
+              "flex-shrink-0 rounded-lg transition-all duration-200 flex items-center justify-center",
+              "bg-[#96AEC2]/15 group-hover:bg-[#96AEC2]/25",
+              isMobile ? "h-8 w-8" : "h-7 w-7"
             )}>
               <RefreshCw className={cn(
-                "transition-all duration-300 text-[#6F8A9D] group-hover:text-[#546A7A]",
-                isMobile ? "h-5 w-5" : "h-4 w-4"
+                "text-[#6F8A9D] group-hover:text-[#546A7A]",
+                isMobile ? "h-4 w-4" : "h-3.5 w-3.5"
               )} />
             </div>
             {(!collapsed || isMobile) && (
               <span className={cn(
-                "font-semibold tracking-tight",
-                isMobile ? "ml-3" : "ml-2.5"
+                "font-semibold tracking-tight truncate",
+                isMobile ? "ml-2.5" : "ml-2"
               )}>Switch Module</span>
             )}
             
-            {/* Tooltip when collapsed */}
             {collapsed && !isMobile && (
               <div className={cn(
-                "pointer-events-none absolute left-full ml-3 whitespace-nowrap rounded-xl bg-[#546A7A] px-3 py-2.5 text-xs font-semibold text-white shadow-2xl z-[100]",
-                "opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200"
+                "pointer-events-none absolute left-full ml-2.5 whitespace-nowrap rounded-lg bg-[#546A7A] px-2.5 py-1.5 text-xs font-semibold text-white shadow-xl z-[100]",
+                "opacity-0 translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200"
               )}>
                 Switch Module
                 <div className="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 w-2 h-2 bg-[#546A7A] rotate-45" />
               </div>
             )}
           </button>
-        </div>
-      )}
+        )}
 
-      {/* Logout */}
-      <div className={cn(
-        "relative border-t border-[#96AEC2]/15",
-        "bg-[#F4F7F9]",
-        isMobile ? "px-4 py-4" : "px-3 py-3"
-      )}>
         <button
           onClick={() => logout?.()}
           aria-label="Logout"
           className={cn(
-            "group w-full flex items-center rounded-xl transition-all duration-200",
-            "focus:outline-none focus:ring-2 focus:ring-[#E17F70]/50 focus:ring-offset-2",
-            "hover:bg-gradient-to-r hover:from-[#E17F70]/10 hover:to-[#EEC1BF]/10 hover:shadow-md hover:shadow-red-200/30 text-[#4F5B5F] hover:text-[#9E3B47]",
-            "hover:translate-x-1 active:scale-[0.98]",
-            isMobile ? "px-3 py-3 text-base" : collapsed ? "justify-center py-2.5" : "px-2.5 py-2.5 text-sm"
+            "group relative w-full flex items-center rounded-lg transition-all duration-200",
+            "focus:outline-none focus:ring-2 focus:ring-[#E17F70]/50",
+            "hover:bg-gradient-to-r hover:from-[#E17F70]/15 hover:to-[#EEC1BF]/15 text-[#4F5B5F] hover:text-[#9E3B47]",
+            isMobile ? "px-2.5 py-2 text-sm" : collapsed ? "justify-center py-1.5" : "px-2 py-1.5 text-[13px]"
           )}
         >
           <div className={cn(
-            "flex-shrink-0 rounded-xl transition-all duration-300 flex items-center justify-center",
-            "bg-[#E17F70]/10 group-hover:bg-[#E17F70]/20 group-hover:shadow-lg group-hover:scale-110",
-            isMobile ? "h-10 w-10" : "h-9 w-9"
+            "flex-shrink-0 rounded-lg transition-all duration-200 flex items-center justify-center",
+            "bg-[#E17F70]/15 group-hover:bg-[#E17F70]/25",
+            isMobile ? "h-8 w-8" : "h-7 w-7"
           )}>
             <LogOut className={cn(
-              "transition-all duration-300 text-[#E17F70] group-hover:text-[#9E3B47]",
-              isMobile ? "h-5 w-5" : "h-4 w-4"
+              "text-[#E17F70] group-hover:text-[#9E3B47]",
+              isMobile ? "h-4 w-4" : "h-3.5 w-3.5"
             )} />
           </div>
           {(!collapsed || isMobile) && (
             <span className={cn(
-              "font-semibold tracking-tight",
-              isMobile ? "ml-3" : "ml-2.5"
+              "font-semibold tracking-tight truncate",
+              isMobile ? "ml-2.5" : "ml-2"
             )}>Logout</span>
           )}
           
-          {/* Tooltip when collapsed */}
           {collapsed && !isMobile && (
             <div className={cn(
-              "pointer-events-none absolute left-full ml-3 whitespace-nowrap rounded-xl bg-[#546A7A] px-3 py-2.5 text-xs font-semibold text-white shadow-2xl z-[100]",
-              "opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200"
+              "pointer-events-none absolute left-full ml-2.5 whitespace-nowrap rounded-lg bg-[#546A7A] px-2.5 py-1.5 text-xs font-semibold text-white shadow-xl z-[100]",
+              "opacity-0 translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200"
             )}>
               Logout
               <div className="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 w-2 h-2 bg-[#546A7A] rotate-45" />

@@ -31,10 +31,12 @@ import {
   Download,
   RefreshCw,
   Zap,
-  Target
+  Target,
+  Receipt
 } from 'lucide-react';
 import { apiClient } from '@/lib/api/client';
 import { toast } from 'sonner';
+import ActivityExpenseModal, { ActivityExpenseContext } from '@/components/activity/ActivityExpenseModal';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -80,6 +82,8 @@ export default function ActivityScheduleDetailPageShared() {
   const [showCompleteDialog, setShowCompleteDialog] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
+  const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [expenseContext, setExpenseContext] = useState<ActivityExpenseContext | null>(null);
 
   useEffect(() => {
     if (scheduleId) {
@@ -569,6 +573,30 @@ export default function ActivityScheduleDetailPageShared() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {/* Claim Expense for Schedule */}
+              <Button
+                size="sm"
+                onClick={() => {
+                  setExpenseContext({
+                    activityId: schedule.id,
+                    activityType: schedule.activityType,
+                    activityTitle: schedule.title || schedule.activityType,
+                    ticketId: schedule.ticket?.id,
+                    ticketNo: schedule.ticket ? (schedule.ticket.ticketNumber || `#${schedule.ticket.id}`) : undefined,
+                    customerName: schedule.customer?.companyName || schedule.ticket?.customer?.companyName,
+                    machineNo: schedule.assets?.[0]?.serialNumber || schedule.ticket?.asset?.serialNumber,
+                    location: schedule.location,
+                    toLocation: schedule.location,
+                    date: schedule.scheduledDate ? new Date(schedule.scheduledDate).toISOString().split('T')[0] : undefined
+                  });
+                  setShowExpenseModal(true);
+                }}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-md"
+              >
+                <Receipt className="h-4 w-4 mr-1.5" />
+                Claim Expense
+              </Button>
+
               {/* Edit Button - Always visible */}
               <Button
                 size="sm"
@@ -1345,6 +1373,17 @@ export default function ActivityScheduleDetailPageShared() {
           </div>
         </DialogContent>
       </Dialog>
+      {/* 1-Click Activity Expense Modal */}
+      {expenseContext && (
+        <ActivityExpenseModal
+          isOpen={showExpenseModal}
+          onClose={() => setShowExpenseModal(false)}
+          context={expenseContext}
+          onSuccess={() => {
+            fetchScheduleDetail();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1438,18 +1438,7 @@ export const assignTicket = async (req: TicketRequest, res: Response) => {
       // Don't throw error to avoid disrupting the main assignment flow
     }
 
-    // Create audit log
-    await prisma.auditLog.create({
-      data: {
-        action: 'TICKET_ASSIGNED',
-        entityType: 'Ticket',
-        entityId: Number(ticketId),
-        userId: user.id,
-        performedById: user.id,
-        details: note || `Assigned ticket to service person ${assignedUser.name}`,
-        updatedAt: new Date()
-      }
-    });
+
 
     res.json(updatedTicket);
   } catch (error) {
@@ -2228,11 +2217,27 @@ export const getTicketActivity = async (req: TicketRequest, res: Response) => {
         createdAt: report.createdAt,
         updatedAt: report.updatedAt || report.createdAt
       })),
-      // Add audit logs to timeline (filter out duplicates with status history)
+      // Add audit logs to timeline (filter out actions already represented by dedicated timeline sources)
       ...auditLogs
         .filter((log: any) => {
-          // Exclude status change audit logs as they're already in statusHistory
-          return !['STATUS_CHANGED', 'TICKET_STATUS_CHANGED'].includes(log.action);
+          const redundantActions = new Set([
+            'STATUS_CHANGE',
+            'STATUS_CHANGED',
+            'TICKET_STATUS_CHANGED',
+            'TICKET_ASSIGNED',
+            'REPORT_UPLOADED',
+            'NOTE_ADDED',
+            'SCHEDULED',
+            'ONSITE_VISIT_STARTED',
+            'PO_REQUESTED',
+            'PO_APPROVED',
+            'UPDATE_SPARE_PARTS_STATUS',
+            'TICKET_CLOSED',
+            'ASSIGNMENT_ACCEPTED',
+            'ASSIGNMENT_REJECTED',
+            'COMMENT_ADDED'
+          ]);
+          return !redundantActions.has(log.action);
         })
         .map((log: any) => {
           // Map action to user-friendly description
@@ -2268,11 +2273,8 @@ export const getTicketActivity = async (req: TicketRequest, res: Response) => {
             data: {
               action: log.action,
               details: log.details,
-              metadata: log.metadata,
               oldValue: log.oldValue,
               newValue: log.newValue,
-              ipAddress: log.ipAddress,
-              userAgent: log.userAgent
             },
             user: log.performedBy ? {
               ...log.performedBy,
@@ -2287,9 +2289,73 @@ export const getTicketActivity = async (req: TicketRequest, res: Response) => {
             updatedAt: log.updatedAt || log.createdAt
           };
         })
-    ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    ];
 
-    res.json(activities);
+    const getOrderPriority = (activity: Activity): number => {
+      if (activity.type === 'TICKET_CREATED') return 0;
+      const status = String((activity.data as any)?.status || (activity.data as any)?.newStatus || '').toUpperCase();
+      if (activity.type === 'STATUS_CHANGE' && status === 'OPEN') return 1;
+      if (activity.type === 'STATUS_CHANGE') return 2;
+      return 3;
+    };
+
+    const getStatusKey = (activity: Activity): string => {
+      const status = String((activity.data as any)?.status || (activity.data as any)?.newStatus || '').toUpperCase();
+      if (status) return status;
+      const desc = String(activity.description || '').toLowerCase();
+      if (desc.includes('assigned to')) return 'ASSIGNED';
+      const match = desc.match(/changed status to\s+(.+)/i);
+      return match ? match[1].trim().replace(/\s+/g, '_').toUpperCase() : '';
+    };
+
+    const isGenericStatusNote = (desc: string): boolean =>
+      /^(changed status to\s+|ticket assigned to service person$|ticket assigned$)/i.test(desc.trim());
+
+    // Sort oldest-first with deterministic tie-breakers for clean deduplication
+    const ascending = [...activities].sort((a, b) => {
+      const timeDiff = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      if (timeDiff !== 0) return timeDiff;
+      const prioDiff = getOrderPriority(a) - getOrderPriority(b);
+      if (prioDiff !== 0) return prioDiff;
+      return String(a.id).localeCompare(String(b.id));
+    });
+
+    const deduped: Activity[] = [];
+    for (const current of ascending) {
+      const currentTime = new Date(current.createdAt).getTime();
+      const duplicateIdx = deduped.findIndex((existing) => {
+        const timeDelta = Math.abs(currentTime - new Date(existing.createdAt).getTime());
+        if (timeDelta > 10000) return false;
+
+        if (current.type === 'STATUS_CHANGE' && existing.type === 'STATUS_CHANGE') {
+          const curStatus = getStatusKey(current);
+          const extStatus = getStatusKey(existing);
+          if (curStatus && extStatus && curStatus === extStatus) return true;
+        }
+
+        return (
+          current.type === existing.type &&
+          String(current.description || '').trim().toLowerCase() ===
+            String(existing.description || '').trim().toLowerCase()
+        );
+      });
+
+      if (duplicateIdx === -1) {
+        deduped.push(current);
+      } else {
+        const existing = deduped[duplicateIdx];
+        const curGeneric = isGenericStatusNote(current.description || '');
+        const extGeneric = isGenericStatusNote(existing.description || '');
+        const curNotes = String((current.data as any)?.notes || current.description || '');
+        const extNotes = String((existing.data as any)?.notes || existing.description || '');
+        if ((extGeneric && !curGeneric) || (curGeneric === extGeneric && curNotes.length > extNotes.length)) {
+          deduped[duplicateIdx] = current;
+        }
+      }
+    }
+
+    // Return newest-first
+    res.json(deduped.reverse());
   } catch (error) {
     res.status(500).json({ error: 'Internal server error' });
   }
