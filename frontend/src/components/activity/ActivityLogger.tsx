@@ -43,8 +43,12 @@ import {
   Navigation,
   RefreshCw,
   XCircle,
+  Receipt,
+  CheckCircle2,
 } from "lucide-react";
 import { apiClient } from "@/lib/api/api-client";
+import { expenseService } from "@/services/expense.service";
+import WorkExpenseLinker, { WorkExpenseContext } from "@/components/expenses/WorkExpenseLinker";
 import { cn } from "@/lib/utils";
 import EnhancedLocationCapture from './EnhancedLocationCapture';
 import { LocationData as EnhancedLocationData } from '@/hooks/useEnhancedLocation';
@@ -60,13 +64,22 @@ interface ActivityLog {
   location?: string;
   latitude?: number;
   longitude?: number;
+  activityScheduleId?: number;
   ticket?: {
     id: number;
+    ticketNumber?: number;
+    poNumber?: string;
     title: string;
     status?: string;
     priority?: string;
     customer?: {
+      id?: number;
       companyName?: string;
+      address?: string;
+    };
+    asset?: {
+      id?: number;
+      serialNo?: string;
     };
   };
   user?: {
@@ -234,6 +247,9 @@ function ActivityLoggerComponent({
   );
   const [currentTime, setCurrentTime] = useState(new Date());
   const [isMobile, setIsMobile] = useState(false);
+  const [completedActivityPrompt, setCompletedActivityPrompt] = useState<ActivityLog | null>(null);
+  const [activityExpenseLinker, setActivityExpenseLinker] = useState<WorkExpenseContext | null>(null);
+  const [resolvingPrompt, setResolvingPrompt] = useState(false);
 
   // Dual-flow system state
   const [selectedActivityType, setSelectedActivityType] = useState<string>('');
@@ -307,11 +323,19 @@ function ActivityLoggerComponent({
   const [acceptedSchedules, setAcceptedSchedules] = useState<
     {
       id: number;
+      title?: string;
       description?: string;
       activityType: string;
       scheduledDate: string;
       location?: string;
       priority?: string;
+      ticketId?: number;
+      ticket?: {
+        id: number;
+        ticketNumber?: number;
+        title?: string;
+        customer?: { companyName?: string };
+      };
     }[]
   >([]);
   const [schedulesLoading, setSchedulesLoading] = useState(false);
@@ -644,15 +668,18 @@ function ActivityLoggerComponent({
       return;
     }
 
+    const endedActivitySnapshot = activeActivity;
+    const shouldPromptExpense = !['WORK_FROM_HOME', 'BREAK'].includes(endedActivitySnapshot.activityType);
+
     // Find the active stage (stage without endTime)
-    const activeStage = activeActivity.ActivityStage?.find((stage: any) => !stage.endTime);
+    const activeStage = endedActivitySnapshot.ActivityStage?.find((stage: any) => !stage.endTime);
 
     // If no active stage, fall back to ending the activity itself
     if (!activeStage) {
       try {
         setSubmitting(true);
 
-        await apiClient.put(`/activities/${activeActivity.id}/complete`, {
+        await apiClient.put(`/activities/${endedActivitySnapshot.id}/complete`, {
           endTime: new Date().toISOString(),
         });
 
@@ -662,6 +689,9 @@ function ActivityLoggerComponent({
         });
 
         setActiveActivity(null);
+        if (shouldPromptExpense) {
+          setCompletedActivityPrompt(endedActivitySnapshot);
+        }
 
         if (onActivityChange) {
           await onActivityChange();
@@ -703,7 +733,7 @@ function ActivityLoggerComponent({
       setSubmitting(true);
 
       await apiClient.put(
-        `/activities/${activeActivity.id}/stages/${activeStage.id}`,
+        `/activities/${endedActivitySnapshot.id}/stages/${activeStage.id}`,
         {
           endTime: new Date().toISOString(),
         }
@@ -716,6 +746,9 @@ function ActivityLoggerComponent({
 
       // Backend will automatically set activity endTime when last stage ends
       setActiveActivity(null);
+      if (shouldPromptExpense) {
+        setCompletedActivityPrompt(endedActivitySnapshot);
+      }
 
       if (onActivityChange) {
         await onActivityChange();
@@ -1056,12 +1089,24 @@ function ActivityLoggerComponent({
                         </Label>
                         <Select
                           value={formData.activityScheduleId}
-                          onValueChange={(value) =>
+                          onValueChange={(value) => {
+                            const pickedSchedule = acceptedSchedules.find(
+                              (s) => s.id.toString() === value
+                            );
+                            const linkedTicketId =
+                              pickedSchedule?.ticket?.id ?? pickedSchedule?.ticketId;
                             setFormData((prev) => ({
                               ...prev,
                               activityScheduleId: value,
-                            }))
-                          }
+                              ticketId: linkedTicketId ? String(linkedTicketId) : prev.ticketId,
+                              title:
+                                prev.title ||
+                                pickedSchedule?.title ||
+                                pickedSchedule?.ticket?.title ||
+                                pickedSchedule?.description ||
+                                '',
+                            }));
+                          }}
                         >
                           <SelectTrigger
                             id="activityScheduleId"
@@ -1605,7 +1650,123 @@ function ActivityLoggerComponent({
     ]
   );
 
-  return activityLoggerContent;
+  return (
+    <>
+      {activityLoggerContent}
+
+      {/* Quick Post-Activity Expense Resolution Dialog */}
+      <Dialog
+        open={Boolean(completedActivityPrompt)}
+        onOpenChange={(open) => {
+          if (!open) setCompletedActivityPrompt(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-[#546A7A]">
+              <Receipt className="h-5 w-5 text-[#4F6A64]" />
+              Any expense for this activity?
+            </DialogTitle>
+          </DialogHeader>
+          {completedActivityPrompt && (
+            <div className="space-y-4">
+              <div className="rounded-xl bg-[#AEBFC3]/10 border border-[#AEBFC3]/30 p-3 text-sm">
+                <p className="font-semibold text-[#546A7A]">{completedActivityPrompt.title}</p>
+                <p className="text-xs text-[#5D6E73] mt-0.5">
+                  {completedActivityPrompt.location || completedActivityPrompt.ticket?.customer?.companyName || completedActivityPrompt.activityType}
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-2.5">
+                <Button
+                  type="button"
+                  disabled={resolvingPrompt}
+                  onClick={() => {
+                    const act = completedActivityPrompt;
+                    setCompletedActivityPrompt(null);
+                    setActivityExpenseLinker({
+                      activityLogId: act.id,
+                      activityScheduleId: act.activityScheduleId,
+                      activityType: act.activityType,
+                      activityTitle: act.title,
+                      ticketId: act.ticket?.id,
+                      ticketNo: act.ticket ? String(act.ticket.ticketNumber || act.ticket.id) : undefined,
+                      customerId: act.ticket?.customer?.id,
+                      customerName: act.ticket?.customer?.companyName,
+                      assetId: act.ticket?.asset?.id,
+                      machineNo: act.ticket?.asset?.serialNo,
+                      poSoNo: act.ticket?.poNumber,
+                      location: act.location || act.ticket?.customer?.address,
+                      toLocation: act.location || act.ticket?.customer?.address,
+                      date: act.startTime ? act.startTime.split('T')[0] : undefined,
+                    });
+                  }}
+                  className="h-11 bg-[#6F8A9D] hover:bg-[#546A7A] text-white font-semibold"
+                >
+                  <Receipt className="h-4 w-4 mr-2" />
+                  Add / Link Expense Now
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={resolvingPrompt}
+                  onClick={async () => {
+                    try {
+                      setResolvingPrompt(true);
+                      await expenseService.setActivityExpenseResolution(completedActivityPrompt.id, 'NO_EXPENSE');
+                      toast({ title: "Saved", description: "Marked as No Expense incurred." });
+                      setCompletedActivityPrompt(null);
+                      await onActivityChange?.();
+                    } finally {
+                      setResolvingPrompt(false);
+                    }
+                  }}
+                  className="h-11 border-[#4F6A64]/40 text-[#4F6A64] hover:bg-[#4F6A64]/10 font-semibold"
+                >
+                  <CheckCircle2 className="h-4 w-4 mr-2" />
+                  No Expense Incurred
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={resolvingPrompt}
+                  onClick={async () => {
+                    try {
+                      setResolvingPrompt(true);
+                      await expenseService.setActivityExpenseResolution(completedActivityPrompt.id, 'REMIND_LATER');
+                      toast({ title: "Reminder Saved", description: "We will remind you before checkout today." });
+                      setCompletedActivityPrompt(null);
+                      await onActivityChange?.();
+                    } finally {
+                      setResolvingPrompt(false);
+                    }
+                  }}
+                  className="h-10 text-[#976E44] hover:bg-[#CE9F6B]/10"
+                >
+                  <Clock className="h-4 w-4 mr-2" />
+                  Bill Pending (Remind Today)
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {activityExpenseLinker && (
+        <WorkExpenseLinker
+          isOpen={Boolean(activityExpenseLinker)}
+          onClose={() => {
+            setActivityExpenseLinker(null);
+            onActivityChange?.();
+          }}
+          context={activityExpenseLinker}
+          onSuccess={() => {
+            setActivityExpenseLinker(null);
+            onActivityChange?.();
+          }}
+        />
+      )}
+    </>
+  );
 }
 
 const ActivityLogger = React.memo(ActivityLoggerComponent);

@@ -7,7 +7,15 @@ export interface InputProps
   ref?: React.Ref<HTMLInputElement>;
 }
 
-const Input = ({ className, type, ref, value, ...props }: InputProps) => {
+const Input = ({ className, type, ref, ...props }: InputProps) => {
+  const normalizedProps =
+    type !== 'file' &&
+    'value' in props &&
+    props.value === undefined &&
+    (props.onChange || props.readOnly || props.disabled)
+      ? { ...props, value: '' }
+      : props;
+
   return (
     <input
       type={type}
@@ -16,8 +24,7 @@ const Input = ({ className, type, ref, value, ...props }: InputProps) => {
         className
       )}
       ref={ref}
-      value={value === undefined ? '' : value}
-      {...props}
+      {...normalizedProps}
     />
   );
 };

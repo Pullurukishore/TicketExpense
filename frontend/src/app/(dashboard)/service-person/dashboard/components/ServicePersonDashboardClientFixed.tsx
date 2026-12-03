@@ -1,8 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/lib/api/api-client';
+import { expenseService } from '@/services/expense.service';
+import { useLiveTicketTracking } from '@/hooks/useLiveTicketTracking';
+import WorkExpenseLinker, { WorkExpenseContext } from '@/components/expenses/WorkExpenseLinker';
 import { toast } from 'sonner';
 import dynamic from 'next/dynamic';
 
@@ -56,7 +60,15 @@ import {
   CalendarCheck,
   RefreshCw,
   Briefcase,
-  Bell
+  Bell,
+  Navigation,
+  Receipt,
+  MapPin,
+  AlertTriangle,
+  ExternalLink,
+  PauseCircle,
+  Play,
+  Ticket as TicketIcon,
 } from 'lucide-react';
 
 // Types
@@ -85,8 +97,13 @@ interface Activity {
   endTime?: string;
   location?: string;
   ticketId?: number;
+  activityScheduleId?: number;
+  expenseResolutionStatus?: string;
+  expenseClaims?: Array<{ id: number; claimNumber?: string; totalAmount?: number; status?: string }>;
   ticket?: {
     id: number;
+    ticketNumber?: number;
+    poNumber?: string;
     title: string;
     status: string;
     priority: string;
@@ -96,17 +113,31 @@ interface Activity {
 
 interface Ticket {
   id: number;
+  ticketNumber?: number;
+  poNumber?: string;
   title: string;
   status: string;
   priority: string;
+  isLiveTrackingActive?: boolean;
+  liveLocationUpdatedAt?: string;
+  expenseResolutionStatus?: string;
+  zone?: {
+    id: number;
+    name: string;
+  };
   customer?: {
+    id?: number;
     companyName: string;
     address?: string;
   };
   asset?: {
+    id?: number;
     serialNo: string;
     model: string;
     location?: string;
+  };
+  _count?: {
+    expenseClaims?: number;
   };
   createdAt: string;
   dueDate?: string;
@@ -119,6 +150,7 @@ interface ServicePersonDashboardClientProps {
 
 export default function ServicePersonDashboardClientFixed({ initialLocation, initialAttendanceData }: ServicePersonDashboardClientProps) {
   const { user } = useAuth();
+  const router = useRouter();
   
   // Prevent horizontal scrolling on mobile
   useEffect(() => {
@@ -151,6 +183,8 @@ export default function ServicePersonDashboardClientFixed({ initialLocation, ini
   const loadErrorShownRef = useRef<boolean>(false);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [showStatusDialog, setShowStatusDialog] = useState(false);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [linkerContext, setLinkerContext] = useState<WorkExpenseContext | null>(null);
   
   // Expanded sections state
   const [expandedSections, setExpandedSections] = useState({
@@ -169,10 +203,11 @@ export default function ServicePersonDashboardClientFixed({ initialLocation, ini
       }
       
       // Fetch all data in parallel
-      const [activitiesResponse, schedulesResponse, attendanceResponse] = await Promise.allSettled([
+      const [activitiesResponse, schedulesResponse, attendanceResponse, ticketsResponse] = await Promise.allSettled([
         apiClient.get('/activities?limit=50&includeStages=true&includeTicket=true'),
         apiClient.get('/activity-schedule?status=PENDING,ACCEPTED'),
         apiClient.get('/attendance/status'),
+        apiClient.get('/tickets?limit=25'),
       ]);
 
       // Handle activities response
@@ -198,6 +233,20 @@ export default function ServicePersonDashboardClientFixed({ initialLocation, ini
         }
       }
       setSchedules(schedulesData);
+
+      // Handle tickets response
+      let ticketsData: Ticket[] = [];
+      if (ticketsResponse.status === 'fulfilled') {
+        const tData = ticketsResponse.value as any;
+        if (Array.isArray(tData?.tickets)) {
+          ticketsData = tData.tickets;
+        } else if (Array.isArray(tData?.data)) {
+          ticketsData = tData.data;
+        } else if (Array.isArray(tData)) {
+          ticketsData = tData;
+        }
+      }
+      setTickets(ticketsData);
 
       // Handle attendance response
       if (attendanceResponse.status === 'fulfilled') {
@@ -284,6 +333,112 @@ export default function ServicePersonDashboardClientFixed({ initialLocation, ini
   const toggleSection = (section: keyof typeof expandedSections) => {
     setExpandedSections(prev => ({ ...prev, [section]: !prev[section] }));
   };
+
+  // Continuous live GPS updates for active onsite tickets
+  const liveTracking = useLiveTicketTracking(
+    tickets.map((t) => ({
+      id: t.id,
+      ticketNumber: t.ticketNumber,
+      title: t.title,
+      status: t.status,
+      isLiveTrackingActive: t.isLiveTrackingActive,
+    })),
+    Boolean(attendanceStatus?.isCheckedIn)
+  );
+
+  // Compute same-day / unresolved expense reminders across tickets and ended activities
+  const pendingExpenseItems = useMemo(() => {
+    const items: Array<{
+      kind: 'ticket' | 'activity';
+      id: number;
+      title: string;
+      subtitle: string;
+      status: string;
+      context: WorkExpenseContext;
+    }> = [];
+
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+
+    tickets.forEach((t) => {
+      const needsResolution =
+        t.expenseResolutionStatus === 'REMIND_LATER' ||
+        (['ONSITE_VISIT_RESOLVED', 'ONSITE_VISIT_COMPLETED', 'RESOLVED', 'CLOSED_PENDING'].includes(t.status) &&
+          (!t.expenseResolutionStatus || t.expenseResolutionStatus === 'UNRESOLVED') &&
+          !(t._count?.expenseClaims && t._count.expenseClaims > 0));
+
+      if (needsResolution) {
+        items.push({
+          kind: 'ticket',
+          id: t.id,
+          title: `Ticket #${t.ticketNumber || t.id}: ${t.title}`,
+          subtitle: t.customer?.companyName || 'Customer Ticket',
+          status: t.expenseResolutionStatus || 'UNRESOLVED',
+          context: {
+            ticketId: t.id,
+            ticketNo: String(t.ticketNumber || t.id),
+            customerId: t.customer?.id,
+            customerName: t.customer?.companyName,
+            assetId: t.asset?.id,
+            machineNo: t.asset?.serialNo,
+            poSoNo: t.poNumber,
+            zone: t.zone?.name,
+            location: t.customer?.address || t.asset?.location,
+            toLocation: t.customer?.address || t.asset?.location,
+            purpose: 'Breakdown Maintenance',
+          },
+        });
+      }
+    });
+
+    activities.forEach((a) => {
+      if (!a.endTime) return;
+      if (['WORK_FROM_HOME', 'BREAK', 'OTHER'].includes(a.activityType) && !a.ticketId) return;
+      const endedAt = new Date(a.endTime);
+      const isToday = endedAt >= startOfToday;
+      const hasClaim = Array.isArray(a.expenseClaims) && a.expenseClaims.length > 0;
+      const isPendingResolution =
+        a.expenseResolutionStatus === 'REMIND_LATER' ||
+        (isToday && (!a.expenseResolutionStatus || a.expenseResolutionStatus === 'UNRESOLVED') && !hasClaim);
+
+      if (isPendingResolution) {
+        items.push({
+          kind: 'activity',
+          id: a.id,
+          title: a.title || a.activityType,
+          subtitle: a.location || (a.ticket ? `Ticket #${a.ticket.ticketNumber || a.ticket.id}` : 'Field Activity'),
+          status: a.expenseResolutionStatus || 'UNRESOLVED',
+          context: {
+            activityLogId: a.id,
+            activityScheduleId: a.activityScheduleId,
+            activityType: a.activityType,
+            activityTitle: a.title,
+            ticketId: a.ticketId,
+            ticketNo: a.ticket ? String(a.ticket.ticketNumber || a.ticket.id) : undefined,
+            location: a.location,
+            toLocation: a.location,
+            date: a.endTime.split('T')[0],
+          },
+        });
+      }
+    });
+
+    return items;
+  }, [tickets, activities]);
+
+  const handleMarkNoExpense = useCallback(async (kind: 'ticket' | 'activity', id: number) => {
+    try {
+      if (kind === 'ticket') {
+        await expenseService.setTicketExpenseResolution(id, 'NO_EXPENSE');
+      } else {
+        await expenseService.setActivityExpenseResolution(id, 'NO_EXPENSE');
+      }
+      toast.success('Marked as No Expense incurred');
+      await fetchDashboardData();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Failed to update expense status');
+    }
+  }, [fetchDashboardData]);
 
   // Loading state - Mobile optimized
   if (isLoading) {
@@ -537,12 +692,228 @@ export default function ServicePersonDashboardClientFixed({ initialLocation, ini
               </div>
             </div>
           )}
+          {/* Live Ticket GPS Sharing Banner */}
+          {liveTracking.activeTickets.length > 0 && (
+            <div className="rounded-xl sm:rounded-2xl bg-gradient-to-r from-[#546A7A] to-[#4F6A64] p-4 shadow-md text-white">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 bg-white/15 rounded-xl flex items-center justify-center shrink-0">
+                    <Navigation className={`w-5 h-5 ${liveTracking.isSharing && !liveTracking.isPaused ? 'animate-pulse text-emerald-300' : 'text-white/70'}`} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-sm sm:text-base">
+                        {liveTracking.isPaused ? 'Live GPS Sharing Paused' : 'Live Ticket GPS Sharing Active'}
+                      </span>
+                      <span className="px-2 py-0.5 text-[11px] rounded-full bg-white/20 font-semibold">
+                        {liveTracking.activeTickets.length} active ticket{liveTracking.activeTickets.length > 1 ? 's' : ''}
+                      </span>
+                    </div>
+                    <p className="text-xs text-white/80 truncate mt-0.5">
+                      {liveTracking.lastPingAt
+                        ? `Last update ${liveTracking.lastPingAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}${liveTracking.lastCoords?.accuracy ? ` (±${Math.round(liveTracking.lastCoords.accuracy)}m)` : ''}`
+                        : liveTracking.lastError || 'Sharing route & onsite coordinates with dispatcher'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => liveTracking.pingNow()}
+                    className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold transition-colors"
+                  >
+                    Ping Now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => liveTracking.setIsPaused(!liveTracking.isPaused)}
+                    className="px-3 py-1.5 rounded-lg bg-white text-[#546A7A] hover:bg-white/90 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  >
+                    {liveTracking.isPaused ? <Play className="w-3.5 h-3.5" /> : <PauseCircle className="w-3.5 h-3.5" />}
+                    {liveTracking.isPaused ? 'Resume' : 'Pause'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Pending Same-Day Expense Reminders */}
+          {pendingExpenseItems.length > 0 && (
+            <div className="rounded-xl sm:rounded-2xl bg-amber-50 border border-amber-200 p-4 shadow-sm">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2 text-amber-900">
+                  <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+                  <h3 className="font-bold text-sm sm:text-base">
+                    {pendingExpenseItems.length} Work Item{pendingExpenseItems.length > 1 ? 's' : ''} Pending Expense Confirmation
+                  </h3>
+                </div>
+                <span className="text-xs text-amber-700 font-medium hidden sm:inline">
+                  Settle before checkout to keep submissions up to date
+                </span>
+              </div>
+              <div className="space-y-2">
+                {pendingExpenseItems.slice(0, 4).map((item) => (
+                  <div
+                    key={`${item.kind}-${item.id}`}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white rounded-xl p-3 border border-amber-100"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm text-[#546A7A] truncate">{item.title}</p>
+                      <p className="text-xs text-[#5D6E73] truncate">{item.subtitle}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setLinkerContext(item.context)}
+                        className="px-3 py-1.5 rounded-lg bg-[#4F6A64] hover:bg-[#3f5752] text-white text-xs font-semibold flex items-center gap-1"
+                      >
+                        <Receipt className="w-3.5 h-3.5" />
+                        Add / Link Expense
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleMarkNoExpense(item.kind, item.id)}
+                        className="px-3 py-1.5 rounded-lg border border-[#AEBFC3] text-[#5D6E73] hover:bg-[#AEBFC3]/10 text-xs font-medium"
+                      >
+                        No Expense
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Attendance Widget */}
           <div className="bg-white rounded-xl sm:rounded-2xl border border-[#AEBFC3]/80 shadow-sm overflow-hidden">
             <CleanAttendanceWidget 
               onStatusChange={handleAttendanceChange}
               initialData={attendanceStatus}
+              pendingExpensesCount={pendingExpenseItems.length}
+              pendingExpenseItems={pendingExpenseItems}
+              onResolveExpenseNow={(item) => setLinkerContext(item.context)}
+              onMarkNoExpense={handleMarkNoExpense}
             />
+          </div>
+
+          {/* Assigned Tickets Quick Workspace */}
+          <div className="bg-white rounded-xl sm:rounded-2xl border border-[#AEBFC3]/80 shadow-sm overflow-hidden">
+            <div className="p-4 sm:p-5 flex items-center justify-between border-b border-[#AEBFC3]/30">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-gradient-to-br from-[#546A7A] to-[#6F8A9D] rounded-xl flex items-center justify-center shadow-sm">
+                  <TicketIcon className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base sm:text-lg font-semibold text-[#546A7A]">My Assigned Tickets</h3>
+                    <span className="px-2 py-0.5 bg-[#96AEC2]/20 text-[#546A7A] text-xs font-bold rounded-full">
+                      {tickets.length}
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-[#5D6E73]">Update onsite status, share live GPS & attach ticket expenses</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.push('/service-person/tickets')}
+                className="text-xs sm:text-sm font-semibold text-[#546A7A] hover:text-[#4F6A64] flex items-center gap-1"
+              >
+                View All
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="p-4 sm:p-5">
+              {tickets.length === 0 ? (
+                <div className="text-center py-6 text-sm text-[#5D6E73]">
+                  No tickets currently assigned to you.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {tickets.slice(0, 6).map((ticket) => {
+                    const expenseCount = ticket._count?.expenseClaims || 0;
+                    return (
+                      <div
+                        key={ticket.id}
+                        className="rounded-xl border border-[#AEBFC3]/50 p-3.5 hover:border-[#6F8A9D] transition-all bg-[#AEBFC3]/5 flex flex-col justify-between gap-3"
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-xs font-bold text-[#546A7A]">
+                                  #{ticket.ticketNumber || ticket.id}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#96AEC2]/20 text-[#546A7A]">
+                                  {ticket.status.replace(/_/g, ' ')}
+                                </span>
+                                {ticket.isLiveTrackingActive && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                    Live GPS
+                                  </span>
+                                )}
+                              </div>
+                              <h4 className="font-semibold text-sm text-[#546A7A] mt-1 line-clamp-1">
+                                {ticket.title}
+                              </h4>
+                            </div>
+                          </div>
+                          {ticket.customer?.companyName && (
+                            <p className="text-xs text-[#5D6E73] mt-1 flex items-center gap-1 truncate">
+                              <MapPin className="w-3 h-3 text-[#E17F70] shrink-0" />
+                              {ticket.customer.companyName}
+                              {ticket.asset?.serialNo ? ` • S/N: ${ticket.asset.serialNo}` : ''}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#AEBFC3]/30">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedTicket(ticket);
+                              setShowStatusDialog(true);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-[#546A7A] hover:bg-[#4F6A64] text-white text-xs font-semibold transition-colors"
+                          >
+                            Update Status
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLinkerContext({
+                                ticketId: ticket.id,
+                                ticketNo: String(ticket.ticketNumber || ticket.id),
+                                customerId: ticket.customer?.id,
+                                customerName: ticket.customer?.companyName,
+                                assetId: ticket.asset?.id,
+                                machineNo: ticket.asset?.serialNo,
+                                poSoNo: ticket.poNumber,
+                                zone: ticket.zone?.name,
+                                location: ticket.customer?.address || ticket.asset?.location,
+                                toLocation: ticket.customer?.address || ticket.asset?.location,
+                                purpose: 'Breakdown Maintenance',
+                              })
+                            }
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 transition-colors"
+                          >
+                            <Receipt className="w-3.5 h-3.5" />
+                            {expenseCount > 0 ? `Expenses (${expenseCount})` : 'Add Expense'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => router.push(`/service-person/tickets/${ticket.id}`)}
+                            className="ml-auto px-2.5 py-1.5 rounded-lg border border-[#AEBFC3] text-[#546A7A] hover:bg-white text-xs font-medium flex items-center gap-1"
+                          >
+                            Open
+                            <ExternalLink className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Create Activity Section */}
@@ -626,7 +997,7 @@ export default function ServicePersonDashboardClientFixed({ initialLocation, ini
             
             <div className={`transition-all duration-300 ease-in-out ${expandedSections.schedules ? 'max-h-[2000px] opacity-100' : 'max-h-0 opacity-0 overflow-hidden'}`}>
               <div className="border-t border-[#AEBFC3]/30 p-4 sm:p-6">
-                <ServicePersonSchedules />
+                <ServicePersonSchedules onActivityStarted={fetchDashboardData} />
               </div>
             </div>
           </div>
@@ -648,13 +1019,21 @@ export default function ServicePersonDashboardClientFixed({ initialLocation, ini
       <TicketStatusDialogWithLocation
         ticket={selectedTicket ? {
           id: selectedTicket.id,
+          ticketNumber: selectedTicket.ticketNumber,
+          poNumber: selectedTicket.poNumber,
+          zone: selectedTicket.zone,
+          expenseResolutionStatus: selectedTicket.expenseResolutionStatus,
           title: selectedTicket.title,
           status: selectedTicket.status,
           priority: selectedTicket.priority,
           customer: selectedTicket.customer ? {
-            companyName: selectedTicket.customer.companyName
+            id: selectedTicket.customer.id,
+            companyName: selectedTicket.customer.companyName,
+            address: selectedTicket.customer.address,
           } : undefined,
           asset: selectedTicket.asset ? {
+            id: selectedTicket.asset.id,
+            serialNo: selectedTicket.asset.serialNo,
             serialNumber: selectedTicket.asset.serialNo || 'N/A',
             model: selectedTicket.asset.model || 'N/A'
           } : undefined
@@ -664,6 +1043,19 @@ export default function ServicePersonDashboardClientFixed({ initialLocation, ini
         onStatusUpdate={handleStatusUpdate}
         accuracyThreshold={50}
       />
+
+      {/* Unified Work Expense Linker */}
+      {linkerContext && (
+        <WorkExpenseLinker
+          isOpen={Boolean(linkerContext)}
+          onClose={() => setLinkerContext(null)}
+          context={linkerContext}
+          onSuccess={() => {
+            setLinkerContext(null);
+            fetchDashboardData();
+          }}
+        />
+      )}
 
       {/* Custom animations */}
       <style jsx>{`

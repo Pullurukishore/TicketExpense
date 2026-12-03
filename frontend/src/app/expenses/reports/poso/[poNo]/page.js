@@ -76,8 +76,12 @@ export default function DedicatedPoDetailPage({ params }) {
       setLoading(true);
       setError(null);
       try {
-        const res = await api.get(`/reports/poso-costing?poSoNo=${encodeURIComponent(poNo)}`);
-        setData(res.data);
+        const res = await api.get(`/expense-reports/poso-costing?poSoNo=${encodeURIComponent(poNo)}`);
+        const payload = res.data;
+        const normalized = Array.isArray(payload)
+          ? { claims: payload.flatMap((g) => g.claims || []) }
+          : payload;
+        setData(normalized);
       } catch (err) {
         console.error('Failed to load PO details:', err);
         setError(err?.response?.data?.error || 'Failed to fetch PO / SO details');

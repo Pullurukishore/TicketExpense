@@ -83,7 +83,7 @@ export default function AdvanceDetailPage({ params }) {
     if (typeof window !== 'undefined' && window.history.length > 1) {
       router.back();
     } else {
-      router.push(isApproverRole ? '/approvals' : '/advances');
+      router.push(isApproverRole ? '/expenses/approvals' : '/expenses/advances');
     }
   };
 
@@ -147,7 +147,7 @@ export default function AdvanceDetailPage({ params }) {
     setActionLoading(true);
     try {
       const endpoint = reviewModal.type === 'APPROVE' ? 'approve' : 'reject';
-      await api.post(`/approvals/${reviewModal.approvalId}/${endpoint}`, {
+      await api.post(`/expense-approvals/advances/${advance?.id || id}/${endpoint}`, {
         comments: reviewComment.trim() || (reviewModal.type === 'APPROVE' ? 'Approved' : undefined),
       });
 
@@ -220,7 +220,7 @@ export default function AdvanceDetailPage({ params }) {
           <div className={styles.breadcrumb}>
             <span
               className={styles.breadcrumbLink}
-              onClick={() => router.push(isApproverRole ? '/approvals' : '/advances')}
+              onClick={() => router.push(isApproverRole ? '/expenses/approvals' : '/expenses/advances')}
             >
               {isApproverRole ? 'Approvals' : 'Advances'}
             </span>

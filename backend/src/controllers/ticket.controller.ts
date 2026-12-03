@@ -6,8 +6,183 @@ import { TicketNotificationService } from '../services/ticket-notification.servi
 import { ActivityController } from './activityController';
 import { GeocodingService } from '../services/geocoding.service';
 import { LocalPhotoStorageService } from '../services/local-photo-storage.service';
-import { TicketStatus, Priority, CallType, OnsiteVisitEvent } from '@prisma/client';
+import { TicketStatus, Priority, CallType, OnsiteVisitEvent, StageType } from '@prisma/client';
 import { TicketImportService } from '../services/ticketImport.service';
+import { broadcastTicketEvent } from '../services/ws-broadcast.service';
+
+const LIVE_ACTIVE_STATUSES = new Set([
+  'ONSITE_VISIT_STARTED',
+  'ONSITE_VISIT_REACHED',
+  'ONSITE_VISIT_IN_PROGRESS',
+]);
+
+const LIVE_STOP_STATUSES = new Set([
+  'ONSITE_VISIT_RESOLVED',
+  'ONSITE_VISIT_COMPLETED',
+  'ONSITE_VISIT_PENDING',
+  'RESOLVED',
+  'CLOSED_PENDING',
+  'CLOSED',
+  'ON_HOLD',
+  'CANCELLED',
+  'ASSIGNED',
+]);
+
+const STATUS_TO_ONSITE_EVENT: Record<string, OnsiteVisitEvent> = {
+  ONSITE_VISIT_STARTED: OnsiteVisitEvent.STARTED,
+  ONSITE_VISIT_REACHED: OnsiteVisitEvent.REACHED,
+  ONSITE_VISIT_IN_PROGRESS: OnsiteVisitEvent.WORK_STARTED,
+  ONSITE_VISIT_RESOLVED: OnsiteVisitEvent.RESOLVED,
+  ONSITE_VISIT_COMPLETED: OnsiteVisitEvent.ENDED,
+  ONSITE_VISIT_PENDING: OnsiteVisitEvent.PENDING,
+};
+
+const STATUS_TO_STAGE_TYPE: Record<string, StageType> = {
+  IN_PROGRESS: StageType.WORK_IN_PROGRESS,
+  ONSITE_VISIT_STARTED: StageType.TRAVELING,
+  ONSITE_VISIT_REACHED: StageType.ARRIVED,
+  ONSITE_VISIT_IN_PROGRESS: StageType.WORK_IN_PROGRESS,
+  ONSITE_VISIT_RESOLVED: StageType.COMPLETED,
+  ONSITE_VISIT_COMPLETED: StageType.COMPLETED,
+  RESOLVED: StageType.COMPLETED,
+  CLOSED_PENDING: StageType.COMPLETED,
+};
+
+function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (v: number) => (v * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function syncTicketStatusToActivityAndSchedule(
+  tx: any,
+  ticket: any,
+  status: string,
+  user: any,
+  locationData?: any,
+  comments?: string
+) {
+  const now = new Date();
+  const mappedStage = STATUS_TO_STAGE_TYPE[status];
+  const targetUserId = ticket.assignedToId || user.id;
+
+  // Auto-complete linked ACCEPTED ActivitySchedule on final resolution/completion
+  if (['ONSITE_VISIT_RESOLVED', 'ONSITE_VISIT_COMPLETED', 'RESOLVED', 'CLOSED_PENDING', 'CLOSED'].includes(status)) {
+    await tx.activitySchedule.updateMany({
+      where: {
+        ticketId: ticket.id,
+        status: 'ACCEPTED',
+      },
+      data: {
+        status: 'COMPLETED',
+        completedAt: now,
+      },
+    });
+  }
+
+  if (!mappedStage) return;
+
+  // Find active DailyActivityLog for this ticket & engineer
+  let activeLog = await tx.dailyActivityLog.findFirst({
+    where: {
+      ticketId: ticket.id,
+      userId: targetUserId,
+      endTime: null,
+      activityType: 'TICKET_WORK',
+    },
+    orderBy: { startTime: 'desc' },
+  });
+
+  // Auto-create an activity log when a service person starts work/travel directly from Ticket UI
+  if (!activeLog && user.role === 'SERVICE_PERSON' && mappedStage !== StageType.COMPLETED) {
+    const activeAttendance = await tx.attendance.findFirst({
+      where: { userId: user.id, status: 'CHECKED_IN' },
+      orderBy: { checkInAt: 'desc' },
+    });
+
+    if (activeAttendance) {
+      const linkedSchedule = await tx.activitySchedule.findFirst({
+        where: {
+          ticketId: ticket.id,
+          servicePersonId: user.id,
+          status: 'ACCEPTED',
+        },
+        orderBy: { scheduledDate: 'desc' },
+      });
+
+      activeLog = await tx.dailyActivityLog.create({
+        data: {
+          userId: user.id,
+          ticketId: ticket.id,
+          activityScheduleId: linkedSchedule?.id ?? null,
+          activityType: 'TICKET_WORK',
+          title: ticket.title || `Ticket #${ticket.ticketNumber || ticket.id}`,
+          startTime: now,
+          latitude: locationData?.latitude != null ? Number(locationData.latitude) : undefined,
+          longitude: locationData?.longitude != null ? Number(locationData.longitude) : undefined,
+          location: locationData?.address || undefined,
+          metadata: {
+            autoCreatedFromTicket: true,
+            ...(linkedSchedule?.id ? { activityScheduleId: linkedSchedule.id } : {}),
+          },
+        },
+      });
+    }
+  }
+
+  if (!activeLog) return;
+
+  // Close current open stage
+  await tx.activityStage.updateMany({
+    where: {
+      activityId: activeLog.id,
+      endTime: null,
+    },
+    data: {
+      endTime: now,
+      updatedAt: now,
+    },
+  });
+
+  // Create new stage mirroring the ticket transition
+  const createdStage = await tx.activityStage.create({
+    data: {
+      activityId: activeLog.id,
+      stage: mappedStage,
+      startTime: now,
+      ...(mappedStage === StageType.COMPLETED ? { endTime: now } : {}),
+      location: locationData?.address || undefined,
+      latitude: locationData?.latitude != null ? Number(locationData.latitude) : undefined,
+      longitude: locationData?.longitude != null ? Number(locationData.longitude) : undefined,
+      notes: comments || `Synced from ticket status: ${status}`,
+      updatedAt: now,
+      metadata: {
+        syncedFromTicketStatus: status,
+        ...(locationData?.accuracy != null ? { accuracy: locationData.accuracy } : {}),
+        ...(locationData?.source ? { locationSource: locationData.source } : {}),
+      },
+    },
+  });
+
+  if (mappedStage === StageType.COMPLETED && createdStage) {
+    const durationMins = Math.max(
+      1,
+      Math.floor((now.getTime() - new Date(activeLog.startTime).getTime()) / 60000)
+    );
+    await tx.dailyActivityLog.update({
+      where: { id: activeLog.id },
+      data: {
+        endTime: now,
+        duration: durationMins,
+      },
+    });
+  }
+}
 
 // Enum-like object for UserRole values
 const UserRoleEnum = {
@@ -38,6 +213,7 @@ type TicketRequest = Request & {
     assignedToId?: string;
     zoneId?: string;
     view?: string;
+    liveOnly?: string;
   };
   body: any;
 };
@@ -511,7 +687,7 @@ export const createTicket = async (req: TicketRequest, res: Response) => {
 // Get tickets with role-based filtering
 export const getTickets = async (req: TicketRequest, res: Response) => {
   try {
-    const { status, priority, page = 1, limit = 100, view, search, zoneId, customerId, assignedToId } = req.query;
+    const { status, priority, page = 1, limit = 100, view, search, zoneId, customerId, assignedToId, liveOnly } = req.query;
     const user = req.user as any;
     const skip = (Number(page) - 1) * Number(limit);
 
@@ -615,6 +791,7 @@ export const getTickets = async (req: TicketRequest, res: Response) => {
 
     if (status) where.status = { in: (status as string).split(',') };
     if (priority) where.priority = priority;
+    if (liveOnly === 'true') where.isLiveTrackingActive = true;
     
     if (search) {
       if (!where.AND) where.AND = [];
@@ -649,6 +826,18 @@ export const getTickets = async (req: TicketRequest, res: Response) => {
           createdAt: true,
           assetId: true,
           relatedMachineIds: true,
+          poNumber: true,
+          visitStartedAt: true,
+          visitReachedAt: true,
+          visitInProgressAt: true,
+          visitResolvedAt: true,
+          liveLatitude: true,
+          liveLongitude: true,
+          liveLocationAddress: true,
+          liveLocationAccuracy: true,
+          liveLocationUpdatedAt: true,
+          isLiveTrackingActive: true,
+          expenseResolutionStatus: true,
           customer: {
             select: {
               id: true,
@@ -660,7 +849,8 @@ export const getTickets = async (req: TicketRequest, res: Response) => {
             select: {
               id: true,
               model: true,
-              serialNo: true
+              serialNo: true,
+              location: true
             }
           },
           zone: {
@@ -683,6 +873,11 @@ export const getTickets = async (req: TicketRequest, res: Response) => {
               name: true,
               email: true,
               role: true
+            }
+          },
+          _count: {
+            select: {
+              expenseClaims: true
             }
           }
         }
@@ -847,6 +1042,40 @@ export const getTicket = async (req: TicketRequest, res: Response) => {
               }
             }
           }
+        },
+        onsiteVisitLogs: {
+          orderBy: { createdAt: 'asc' },
+          include: {
+            user: {
+              select: { id: true, name: true, email: true }
+            }
+          }
+        },
+        expenseClaims: {
+          include: {
+            items: true,
+            submitter: {
+              select: { id: true, name: true, employeeCode: true, email: true }
+            },
+            approvals: {
+              include: {
+                approver: { select: { id: true, name: true } }
+              },
+              orderBy: { createdAt: 'desc' }
+            }
+          },
+          orderBy: { createdAt: 'desc' }
+        },
+        scheduledActivities: {
+          select: {
+            id: true,
+            activityType: true,
+            status: true,
+            scheduledDate: true,
+            servicePersonId: true
+          },
+          orderBy: { scheduledDate: 'desc' },
+          take: 5
         }
       }
     });
@@ -904,6 +1133,21 @@ export const updateStatus = async (req: Request, res: Response) => {
     // Add resolvedAt timestamp if status is RESOLVED
     if (status === 'RESOLVED') {
       updateData.resolvedAt = new Date();
+    }
+
+    // Manage live location tracking flag and latest live coordinates
+    if (LIVE_ACTIVE_STATUSES.has(status)) {
+      updateData.isLiveTrackingActive = true;
+    } else if (LIVE_STOP_STATUSES.has(status)) {
+      updateData.isLiveTrackingActive = false;
+    }
+
+    if (locationData && locationData.latitude != null && locationData.longitude != null) {
+      updateData.liveLatitude = Number(locationData.latitude);
+      updateData.liveLongitude = Number(locationData.longitude);
+      updateData.liveLocationAddress = locationData.address || currentTicket.liveLocationAddress || undefined;
+      updateData.liveLocationAccuracy = locationData.accuracy != null ? Number(locationData.accuracy) : undefined;
+      updateData.liveLocationUpdatedAt = new Date();
     }
 
     // Add location data for onsite visit statuses
@@ -1047,11 +1291,11 @@ export const updateStatus = async (req: Request, res: Response) => {
       notesWithLocation = notesWithLocation + photoInfo;
     }
 
-    // Insert a new record into TicketStatusHistory with location data
-    // Only save location if it's manual or has good accuracy (≤100m)
-    const shouldSaveLocation = locationData && (
-      locationData.source === 'manual' ||
-      (locationData.accuracy && locationData.accuracy <= 100)
+    // Always persist location coordinates when provided (preserve accuracy badge rather than dropping > 100m)
+    const hasLocationPayload = Boolean(
+      locationData &&
+      ((locationData.latitude != null && locationData.longitude != null) ||
+        (locationData.source === 'manual' && locationData.address))
     );
 
     // Use transaction for all relevant updates to ensure consistency
@@ -1072,17 +1316,62 @@ export const updateStatus = async (req: Request, res: Response) => {
           notes: notesWithLocation,
           timeInStatus,
           totalTimeOpen,
-          ...(shouldSaveLocation && {
+          ...(hasLocationPayload && {
             location: locationData.address,
-            latitude: locationData.latitude,
-            longitude: locationData.longitude,
-            accuracy: locationData.accuracy,
+            latitude: locationData.latitude != null ? Number(locationData.latitude) : undefined,
+            longitude: locationData.longitude != null ? Number(locationData.longitude) : undefined,
+            accuracy: locationData.accuracy != null ? Number(locationData.accuracy) : undefined,
             locationSource: locationData.source || 'gps'
           })
         },
       });
 
+      // 3. Record OnsiteVisitLog event automatically
+      const onsiteEvent = STATUS_TO_ONSITE_EVENT[status];
+      if (onsiteEvent) {
+        const hasCoords = locationData && locationData.latitude != null && locationData.longitude != null;
+        if (hasCoords || onsiteEvent === OnsiteVisitEvent.PENDING) {
+          await tx.onsiteVisitLog.create({
+            data: {
+              ticketId,
+              userId: user.id,
+              event: onsiteEvent,
+              latitude: hasCoords ? Number(locationData.latitude) : 0,
+              longitude: hasCoords ? Number(locationData.longitude) : 0,
+              address: locationData?.address || comments || null,
+            },
+          });
+        }
+      }
+
+      // 4. Auto-sync DailyActivityLog, ActivityStage, and ActivitySchedule
+      await syncTicketStatusToActivityAndSchedule(
+        tx,
+        currentTicket,
+        status,
+        user,
+        locationData,
+        comments
+      );
+
       return ticket;
+    });
+
+    broadcastTicketEvent({
+      type: 'TICKET_STATUS_UPDATE',
+      ticketId,
+      zoneId: updatedTicket.zoneId,
+      assignedToId: updatedTicket.assignedToId,
+      data: {
+        id: updatedTicket.id,
+        status: updatedTicket.status,
+        isLiveTrackingActive: updatedTicket.isLiveTrackingActive,
+        liveLatitude: updatedTicket.liveLatitude,
+        liveLongitude: updatedTicket.liveLongitude,
+        liveLocationAddress: updatedTicket.liveLocationAddress,
+        liveLocationAccuracy: updatedTicket.liveLocationAccuracy,
+        liveLocationUpdatedAt: updatedTicket.liveLocationUpdatedAt,
+      },
     });
 
     // Create automatic activity log for ticket status update
@@ -3629,5 +3918,196 @@ export const importTickets = async (req: Request, res: Response) => {
   } catch (error: any) {
     console.error('Import tickets error:', error);
     res.status(500).json({ error: 'Failed to import tickets', details: error.message });
+  }
+};
+
+// Update live GPS location ping during an active onsite visit / travel
+export const updateLiveLocation = async (req: Request, res: Response) => {
+  try {
+    const ticketId = Number(req.params.id);
+    const { latitude, longitude, accuracy, address } = req.body;
+    const user = (req as any).user;
+
+    if (isNaN(ticketId)) {
+      return res.status(400).json({ error: 'Invalid ticket ID' });
+    }
+    if (latitude == null || longitude == null) {
+      return res.status(400).json({ error: 'Latitude and longitude are required' });
+    }
+
+    const permission = await checkTicketAccess(user, ticketId);
+    if (!permission.allowed) {
+      return res.status(403).json({ error: permission.error });
+    }
+
+    const currentTicket = await prisma.ticket.findUnique({
+      where: { id: ticketId },
+      select: {
+        id: true,
+        status: true,
+        zoneId: true,
+        assignedToId: true,
+        liveLatitude: true,
+        liveLongitude: true,
+        liveLocationUpdatedAt: true,
+        onsiteLocationHistory: true,
+      },
+    });
+    if (!currentTicket) {
+      return res.status(404).json({ error: 'Ticket not found' });
+    }
+
+    const lat = Number(latitude);
+    const lng = Number(longitude);
+    const acc = accuracy != null ? Number(accuracy) : null;
+    const now = new Date();
+
+    let resolvedAddress: string | null = address || null;
+    if (!resolvedAddress) {
+      try {
+        const geo = await GeocodingService.reverseGeocode(lat, lng);
+        resolvedAddress = geo?.address || null;
+      } catch {
+        resolvedAddress = null;
+      }
+    }
+
+    // Check displacement/time to decide whether to append breadcrumb
+    let movedMeters = 9999;
+    if (currentTicket.liveLatitude != null && currentTicket.liveLongitude != null) {
+      movedMeters = haversineMeters(currentTicket.liveLatitude, currentTicket.liveLongitude, lat, lng);
+    }
+    const elapsedMs = currentTicket.liveLocationUpdatedAt
+      ? now.getTime() - new Date(currentTicket.liveLocationUpdatedAt).getTime()
+      : 999999;
+
+    const shouldRecordBreadcrumb = movedMeters >= 100 || elapsedMs >= 120000;
+
+    let updatedHistory = currentTicket.onsiteLocationHistory;
+    if (shouldRecordBreadcrumb) {
+      let arr: any[] = [];
+      try {
+        arr = currentTicket.onsiteLocationHistory ? JSON.parse(currentTicket.onsiteLocationHistory) : [];
+        if (!Array.isArray(arr)) arr = [];
+      } catch {
+        arr = [];
+      }
+      arr.push({
+        status: currentTicket.status,
+        livePing: true,
+        location: {
+          latitude: lat,
+          longitude: lng,
+          address: resolvedAddress,
+          accuracy: acc,
+          timestamp: now.toISOString(),
+        },
+      });
+      if (arr.length > 100) arr = arr.slice(-100);
+      updatedHistory = JSON.stringify(arr);
+    }
+
+    const updatedTicket = await prisma.ticket.update({
+      where: { id: ticketId },
+      data: {
+        liveLatitude: lat,
+        liveLongitude: lng,
+        liveLocationAddress: resolvedAddress || undefined,
+        liveLocationAccuracy: acc,
+        liveLocationUpdatedAt: now,
+        isLiveTrackingActive: LIVE_ACTIVE_STATUSES.has(currentTicket.status) ? true : undefined,
+        ...(shouldRecordBreadcrumb ? { onsiteLocationHistory: updatedHistory } : {}),
+      },
+      select: {
+        id: true,
+        status: true,
+        zoneId: true,
+        assignedToId: true,
+        liveLatitude: true,
+        liveLongitude: true,
+        liveLocationAddress: true,
+        liveLocationAccuracy: true,
+        liveLocationUpdatedAt: true,
+        isLiveTrackingActive: true,
+      },
+    });
+
+    if (shouldRecordBreadcrumb) {
+      const event =
+        currentTicket.status === 'ONSITE_VISIT_STARTED'
+          ? OnsiteVisitEvent.STARTED
+          : currentTicket.status === 'ONSITE_VISIT_REACHED'
+          ? OnsiteVisitEvent.REACHED
+          : OnsiteVisitEvent.WORK_STARTED;
+
+      await prisma.onsiteVisitLog.create({
+        data: {
+          ticketId,
+          userId: user.id,
+          event,
+          latitude: lat,
+          longitude: lng,
+          address: resolvedAddress,
+        },
+      }).catch(() => null);
+    }
+
+    broadcastTicketEvent({
+      type: 'TICKET_LOCATION_UPDATE',
+      ticketId,
+      zoneId: updatedTicket.zoneId,
+      assignedToId: updatedTicket.assignedToId,
+      data: updatedTicket,
+    });
+
+    return res.json({ success: true, data: updatedTicket });
+  } catch (error: any) {
+    console.error('updateLiveLocation error:', error);
+    return res.status(500).json({ error: 'Failed to update live location' });
+  }
+};
+
+// Update expense resolution status on a ticket (NO_EXPENSE | REMIND_LATER | CLAIMED | UNRESOLVED)
+export const setTicketExpenseResolution = async (req: Request, res: Response) => {
+  try {
+    const ticketId = Number(req.params.id);
+    const { status } = req.body;
+    const user = (req as any).user;
+
+    if (isNaN(ticketId)) {
+      return res.status(400).json({ error: 'Invalid ticket ID' });
+    }
+    if (!['UNRESOLVED', 'NO_EXPENSE', 'CLAIMED', 'REMIND_LATER'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid expense resolution status' });
+    }
+
+    const permission = await checkTicketAccess(user, ticketId);
+    if (!permission.allowed) {
+      return res.status(403).json({ error: permission.error });
+    }
+
+    const updated = await prisma.ticket.update({
+      where: { id: ticketId },
+      data: { expenseResolutionStatus: status },
+      select: {
+        id: true,
+        expenseResolutionStatus: true,
+      },
+    });
+
+    // Keep linked DailyActivityLog in sync
+    await prisma.dailyActivityLog.updateMany({
+      where: {
+        ticketId,
+        userId: user.id,
+        activityType: 'TICKET_WORK',
+      },
+      data: { expenseResolutionStatus: status },
+    }).catch(() => null);
+
+    return res.json({ success: true, data: updated });
+  } catch (error: any) {
+    console.error('setTicketExpenseResolution error:', error);
+    return res.status(500).json({ error: 'Failed to update expense resolution status' });
   }
 };

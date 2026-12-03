@@ -149,7 +149,7 @@ export default function ExpenseDetailPage({ params }) {
     if (typeof window !== 'undefined' && window.history.length > 1) {
       router.back();
     } else {
-      router.push(isApproverRole ? '/approvals' : '/expenses');
+      router.push(isApproverRole ? '/expenses/approvals' : '/expenses/claims');
     }
   };
 
@@ -219,7 +219,7 @@ export default function ExpenseDetailPage({ params }) {
     setActionLoading(true);
     try {
       await api.delete(`/expenses/${id}`);
-      router.push(isApproverRole ? '/approvals' : '/expenses');
+      router.push(isApproverRole ? '/expenses/approvals' : '/expenses/claims');
     } catch (err) {
       alert(err.response?.data?.error || 'Failed to delete expense.');
       setActionLoading(false);
@@ -231,7 +231,7 @@ export default function ExpenseDetailPage({ params }) {
     if (!reviewModal.approvalId) return;
     setActionLoading(true);
     try {
-      await api.post(`/approvals/${reviewModal.approvalId}/approve`, {
+      await api.post(`/expense-approvals/expenses/${id}/approve`, {
         comments: reviewComment.trim() || 'Approved',
       });
       setReviewModal({ open: false, type: 'APPROVE', approvalId: null });
@@ -253,7 +253,7 @@ export default function ExpenseDetailPage({ params }) {
     }
     setActionLoading(true);
     try {
-      await api.post(`/approvals/${reviewModal.approvalId}/reject`, {
+      await api.post(`/expense-approvals/expenses/${id}/reject`, {
         comments: reviewComment.trim(),
       });
       setReviewModal({ open: false, type: 'REJECT', approvalId: null });
@@ -455,7 +455,7 @@ export default function ExpenseDetailPage({ params }) {
           <div className={styles.breadcrumb}>
             <span
               className={styles.breadcrumbLink}
-              onClick={() => router.push(isApproverRole ? '/approvals' : '/expenses')}
+              onClick={() => router.push(isApproverRole ? '/expenses/approvals' : '/expenses/claims')}
             >
               {isApproverRole ? 'Approvals' : 'Expenses'}
             </span>

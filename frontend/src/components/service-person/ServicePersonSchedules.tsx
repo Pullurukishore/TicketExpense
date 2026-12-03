@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Calendar, Clock, User, AlertCircle, CheckCircle, XCircle, MapPin, Layers, Eye, Play, ThumbsUp, ThumbsDown, Briefcase, ChevronRight, Loader2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Calendar, Clock, User, AlertCircle, CheckCircle, XCircle, MapPin, Layers, Eye, Play, ThumbsUp, ThumbsDown, Briefcase, ChevronRight, Loader2, Receipt, ExternalLink } from 'lucide-react';
 import { apiClient } from '@/lib/api/client';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -64,6 +65,10 @@ interface ActivitySchedule {
   metadata?: any;
   createdAt: string;
   updatedAt: string;
+  ticketId?: number;
+  expenseResolutionStatus?: string;
+  expenseClaims?: Array<{ id: number; claimNumber?: string; totalAmount?: number; status?: string }>;
+  activityLogs?: RelatedActivity[];
   relatedActivities?: RelatedActivity[];
   assets?: any[];
   zone?: {
@@ -77,9 +82,12 @@ interface ActivitySchedule {
   };
   ticket?: {
     id: number;
+    ticketNumber?: string;
+    poNumber?: string;
     title: string;
     status: string;
     priority?: string;
+    expenseResolutionStatus?: string;
     customer?: {
       id: number;
       companyName: string;
@@ -88,6 +96,7 @@ interface ActivitySchedule {
     asset?: {
       id: number;
       serialNo?: string;
+      serialNumber?: string;
       model?: string;
       location?: string;
     };
@@ -126,7 +135,12 @@ const ACTIVITY_TYPE_ICONS: Record<string, { icon: string; color: string; bgColor
   OTHER: { icon: '📋', color: 'text-[#5D6E73]', bgColor: 'bg-[#AEBFC3]/20' },
 };
 
-export default function ServicePersonSchedules() {
+interface ServicePersonSchedulesProps {
+  onActivityStarted?: () => void;
+}
+
+export default function ServicePersonSchedules({ onActivityStarted }: ServicePersonSchedulesProps = {}) {
+  const router = useRouter();
   const [schedules, setSchedules] = useState<ActivitySchedule[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedSchedule, setSelectedSchedule] = useState<ActivitySchedule | null>(null);
@@ -215,6 +229,63 @@ export default function ServicePersonSchedules() {
       }
     } catch (error: any) {
       toast.error(error.message || 'Failed to accept schedule');
+    } finally {
+      setIsSubmitting(false);
+      setActionScheduleId(null);
+    }
+  };
+
+  const getQuickCoords = (): Promise<{ latitude?: number; longitude?: number }> => {
+    if (typeof window === 'undefined' || !navigator.geolocation) {
+      return Promise.resolve({});
+    }
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve({}), 2500);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          clearTimeout(timer);
+          resolve({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+          });
+        },
+        () => {
+          clearTimeout(timer);
+          resolve({});
+        },
+        { enableHighAccuracy: false, timeout: 2500, maximumAge: 60000 }
+      );
+    });
+  };
+
+  const handleStartWork = async (schedule: ActivitySchedule, acceptFirst = false) => {
+    try {
+      setIsSubmitting(true);
+      setActionScheduleId(schedule.id);
+      const coords = await getQuickCoords();
+
+      const payload: any = {
+        activityType: schedule.activityType || (schedule.ticket ? 'TICKET_WORK' : 'OTHER'),
+        title: schedule.title || schedule.ticket?.title || `Scheduled ${schedule.activityType}`,
+        description: schedule.description || `Started from schedule #${schedule.id}`,
+        location: schedule.location || schedule.ticket?.customer?.address || schedule.customer?.address || undefined,
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        ticketId: schedule.ticket?.id || schedule.ticketId || undefined,
+        activityScheduleId: schedule.id,
+        acceptSchedule: acceptFirst || schedule.status === 'PENDING',
+      };
+
+      const response = await apiClient.post('/activities', payload) as any;
+      if (response?.success || response?.id || response?.data?.id) {
+        toast.success(acceptFirst ? 'Schedule accepted and activity started!' : 'Activity started! Track stages & link any expenses inline.');
+        await fetchSchedules();
+        onActivityStarted?.();
+      } else {
+        toast.error(response.message || 'Failed to start scheduled activity');
+      }
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || error?.message || 'Failed to start scheduled activity');
     } finally {
       setIsSubmitting(false);
       setActionScheduleId(null);
@@ -356,29 +427,65 @@ export default function ServicePersonSchedules() {
 
           {/* Related Ticket */}
           {schedule.ticket && (
-            <div className="flex items-center gap-2 text-xs text-[#546A7A] mb-3 p-2 bg-[#96AEC2]/10 rounded-lg border border-[#96AEC2]/30">
-              <Briefcase className="h-3.5 w-3.5 flex-shrink-0" />
-              <span className="truncate font-medium">
-                Ticket #{schedule.ticket.id}: {schedule.ticket.title}
-              </span>
+            <div className="flex items-center justify-between gap-2 text-xs text-[#546A7A] mb-3 p-2 bg-[#96AEC2]/10 rounded-lg border border-[#96AEC2]/30">
+              <div className="flex items-center gap-2 min-w-0">
+                <Briefcase className="h-3.5 w-3.5 flex-shrink-0" />
+                <span className="truncate font-medium">
+                  Ticket {schedule.ticket.ticketNumber || `#${schedule.ticket.id}`}: {schedule.ticket.title}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.push(`/service-person/tickets/${schedule.ticket!.id}`)}
+                className="shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold text-[#546A7A] hover:text-[#4F6A64] underline"
+              >
+                Open
+                <ExternalLink className="h-3 w-3" />
+              </button>
+            </div>
+          )}
+
+          {/* Linked Expense Status */}
+          {((schedule.expenseClaims && schedule.expenseClaims.length > 0) || schedule.expenseResolutionStatus === 'NO_EXPENSE') && (
+            <div className="flex items-center gap-2 text-xs mb-3">
+              {schedule.expenseClaims && schedule.expenseClaims.length > 0 ? (
+                <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+                  <Receipt className="h-3 w-3 mr-1" />
+                  {schedule.expenseClaims.length} Linked Expense{schedule.expenseClaims.length > 1 ? 's' : ''}
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="text-[#5D6E73] border-[#AEBFC3]">
+                  No Expense
+                </Badge>
+              )}
             </div>
           )}
 
           {/* Action Buttons */}
-          <div className="flex gap-2 mt-3 pt-3 border-t border-[#92A2A5]/50">
+          <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-[#92A2A5]/50">
             {isPending ? (
               <>
                 <Button
-                  onClick={() => handleAccept(schedule.id)}
+                  onClick={() => handleStartWork(schedule, true)}
                   disabled={isActioning}
                   size="sm"
-                  className="flex-1 bg-gradient-to-r from-[#82A094] to-[#4F6A64] hover:from-[#4F6A64] hover:to-[#4F6A64] text-white rounded-xl shadow-md shadow-[#82A094]/20 h-10"
+                  className="flex-1 min-w-[130px] bg-gradient-to-r from-[#82A094] to-[#4F6A64] hover:from-[#4F6A64] hover:to-[#4F6A64] text-white rounded-xl shadow-md shadow-[#82A094]/20 h-10"
                 >
                   {isActioning ? (
                     <Loader2 className="h-4 w-4 animate-spin mr-1" />
                   ) : (
-                    <ThumbsUp className="h-4 w-4 mr-1" />
+                    <Play className="h-4 w-4 mr-1" />
                   )}
+                  Accept & Start
+                </Button>
+                <Button
+                  onClick={() => handleAccept(schedule.id)}
+                  disabled={isActioning}
+                  variant="outline"
+                  size="sm"
+                  className="border-2 border-[#82A094] text-[#4F6A64] hover:bg-[#82A094]/10 rounded-xl h-10 px-3"
+                >
+                  <ThumbsUp className="h-4 w-4 mr-1" />
                   Accept
                 </Button>
                 <Button
@@ -386,24 +493,46 @@ export default function ServicePersonSchedules() {
                   disabled={isActioning}
                   variant="outline"
                   size="sm"
-                  className="flex-1 border-2 border-[#E17F70] text-[#9E3B47] hover:bg-[#E17F70]/10 hover:border-[#E17F70] rounded-xl h-10"
+                  className="border-2 border-[#E17F70] text-[#9E3B47] hover:bg-[#E17F70]/10 hover:border-[#E17F70] rounded-xl h-10 px-3"
                 >
                   <ThumbsDown className="h-4 w-4 mr-1" />
                   Reject
                 </Button>
               </>
             ) : (
-              <div className="flex items-center gap-2 text-[#4F6A64] text-xs font-medium">
-                <CheckCircle className="h-4 w-4" />
-                Accepted • Ready to start
-              </div>
+              <>
+                <Button
+                  onClick={() => handleStartWork(schedule, false)}
+                  disabled={isActioning}
+                  size="sm"
+                  className="flex-1 bg-gradient-to-r from-[#546A7A] to-[#4F6A64] hover:from-[#4F6A64] hover:to-[#546A7A] text-white rounded-xl shadow-md h-10"
+                >
+                  {isActioning ? (
+                    <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                  ) : (
+                    <Play className="h-4 w-4 mr-1.5" />
+                  )}
+                  Start Work
+                </Button>
+                {schedule.ticket && (
+                  <Button
+                    onClick={() => router.push(`/service-person/tickets/${schedule.ticket!.id}`)}
+                    variant="outline"
+                    size="sm"
+                    className="border-[#96AEC2] text-[#546A7A] hover:bg-[#96AEC2]/10 rounded-xl h-10"
+                  >
+                    <ExternalLink className="h-4 w-4 mr-1" />
+                    Ticket
+                  </Button>
+                )}
+              </>
             )}
             
             <Button
               onClick={() => viewScheduleDetails(schedule)}
               variant="ghost"
               size="sm"
-              className="text-[#AEBFC3]0 hover:text-[#5D6E73] hover:bg-[#AEBFC3]/20 rounded-xl"
+              className="text-[#AEBFC3]0 hover:text-[#5D6E73] hover:bg-[#AEBFC3]/20 rounded-xl h-10"
             >
               <Eye className="h-4 w-4" />
             </Button>
@@ -681,7 +810,7 @@ export default function ServicePersonSchedules() {
                           <div className="flex items-start justify-between">
                             <div>
                               <p className="font-bold text-[#4F6A64]">{asset.model || 'Unknown Model'}</p>
-                              <p className="text-xs text-[#4F6A64] mt-0.5">Serial: {asset.serialNo || 'N/A'}</p>
+                              <p className="text-xs text-[#4F6A64] mt-0.5">Serial: {asset.serialNo || asset.serialNumber || 'N/A'}</p>
                             </div>
                             <div className="w-10 h-10 bg-[#82A094]/20 rounded-lg flex items-center justify-center text-xl">
                               🔧
@@ -702,7 +831,7 @@ export default function ServicePersonSchedules() {
                           <div className="flex items-start justify-between">
                             <div>
                               <p className="font-bold text-[#4F6A64]">{selectedSchedule.ticket.asset.model || 'Unknown Model'}</p>
-                              <p className="text-xs text-[#4F6A64] mt-0.5">Serial: {selectedSchedule.ticket.asset.serialNo || 'N/A'}</p>
+                              <p className="text-xs text-[#4F6A64] mt-0.5">Serial: {selectedSchedule.ticket.asset.serialNo || selectedSchedule.ticket.asset.serialNumber || 'N/A'}</p>
                             </div>
                             <div className="w-10 h-10 bg-[#82A094]/20 rounded-lg flex items-center justify-center text-xl">
                               🔧
@@ -749,19 +878,31 @@ export default function ServicePersonSchedules() {
                   </div>
                 )}
 
-                {/* Action Buttons for Pending */}
+                {/* Action Buttons for Pending / Accepted */}
                 {selectedSchedule.status === 'PENDING' && (
-                  <div className="flex gap-3 pt-4 border-t">
+                  <div className="flex flex-wrap gap-3 pt-4 border-t">
+                    <Button
+                      onClick={() => {
+                        handleStartWork(selectedSchedule, true);
+                        setShowDetailDialog(false);
+                      }}
+                      disabled={isSubmitting}
+                      className="flex-1 bg-gradient-to-r from-[#82A094] to-[#4F6A64] hover:from-[#4F6A64] hover:to-[#4F6A64] text-white rounded-xl h-12"
+                    >
+                      {isSubmitting ? <Loader2 className="h-5 w-5 animate-spin mr-2" /> : <Play className="h-5 w-5 mr-2" />}
+                      Accept & Start
+                    </Button>
                     <Button
                       onClick={() => {
                         handleAccept(selectedSchedule.id);
                         setShowDetailDialog(false);
                       }}
                       disabled={isSubmitting}
-                      className="flex-1 bg-gradient-to-r from-[#82A094] to-[#4F6A64] hover:from-[#4F6A64] hover:to-[#4F6A64] text-white rounded-xl h-12"
+                      variant="outline"
+                      className="border-2 border-[#82A094] text-[#4F6A64] hover:bg-[#82A094]/10 rounded-xl h-12 px-5"
                     >
-                      {isSubmitting ? <Loader2 className="h-5 w-5 animate-spin mr-2" /> : <ThumbsUp className="h-5 w-5 mr-2" />}
-                      Accept Schedule
+                      <ThumbsUp className="h-5 w-5 mr-2" />
+                      Accept
                     </Button>
                     <Button
                       onClick={() => {
@@ -769,11 +910,39 @@ export default function ServicePersonSchedules() {
                         openRejectDialog(selectedSchedule);
                       }}
                       variant="outline"
-                      className="flex-1 border-2 border-[#E17F70] text-[#9E3B47] hover:bg-[#E17F70]/10 rounded-xl h-12"
+                      className="border-2 border-[#E17F70] text-[#9E3B47] hover:bg-[#E17F70]/10 rounded-xl h-12 px-5"
                     >
                       <ThumbsDown className="h-5 w-5 mr-2" />
                       Reject
                     </Button>
+                  </div>
+                )}
+                {selectedSchedule.status === 'ACCEPTED' && (
+                  <div className="flex gap-3 pt-4 border-t">
+                    <Button
+                      onClick={() => {
+                        handleStartWork(selectedSchedule, false);
+                        setShowDetailDialog(false);
+                      }}
+                      disabled={isSubmitting}
+                      className="flex-1 bg-gradient-to-r from-[#546A7A] to-[#4F6A64] text-white rounded-xl h-12"
+                    >
+                      {isSubmitting ? <Loader2 className="h-5 w-5 animate-spin mr-2" /> : <Play className="h-5 w-5 mr-2" />}
+                      Start Work
+                    </Button>
+                    {selectedSchedule.ticket && (
+                      <Button
+                        onClick={() => {
+                          setShowDetailDialog(false);
+                          router.push(`/service-person/tickets/${selectedSchedule.ticket!.id}`);
+                        }}
+                        variant="outline"
+                        className="border-2 border-[#96AEC2] text-[#546A7A] rounded-xl h-12 px-5"
+                      >
+                        <ExternalLink className="h-5 w-5 mr-2" />
+                        Open Ticket
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>

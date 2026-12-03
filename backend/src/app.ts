@@ -181,6 +181,8 @@ const parentStoragePath = path.resolve(process.cwd(), '..', 'storage');
 if (parentStoragePath !== storagePath) {
   app.use('/storage', express.static(parentStoragePath));
 }
+// Fallback static serve for legacy /images receipt URLs
+app.use('/images', express.static(storageConfig.images));
 
 // API Routes
 app.use('/api/auth', authRoutes);

@@ -25,8 +25,10 @@ import {
   AlertCircle,
   XCircle,
   CheckCircle2,
-  Loader2
+  Loader2,
+  Receipt
 } from 'lucide-react';
+import { LiveTicketTrackingPanel, TicketLinkedExpensesPanel } from '@/components/tickets/LiveTicketTrackingPanel';
 import { toast } from 'sonner';
 import { Ticket } from '@/types/ticket';
 import api from '@/lib/api/axios';
@@ -77,7 +79,7 @@ export default function TicketDetailPage() {
   const { user } = useAuth();
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'details' | 'activity' | 'comments' | 'reports' | 'photos'>('details');
+  const [activeTab, setActiveTab] = useState<'details' | 'activity' | 'comments' | 'reports' | 'photos' | 'expenses'>('details');
   const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
   const [assignmentStep, setAssignmentStep] = useState<'ZONE_USER' | 'SERVICE_PERSON' | 'EXPERT_HELPDESK'>('ZONE_USER');
   const [isStatusDialogOpen, setIsStatusDialogOpen] = useState(false);
@@ -686,6 +688,15 @@ export default function TicketDetailPage() {
                     <Camera className="h-3 w-3 mr-1" />
                     Photos
                   </Button>
+                  <Button 
+                    variant={activeTab === 'expenses' ? 'default' : 'outline'} 
+                    size="sm"
+                    onClick={() => setActiveTab('expenses')}
+                    className="text-xs px-2 py-1 h-8 btn-touch"
+                  >
+                    <Receipt className="h-3 w-3 mr-1" />
+                    Expenses
+                  </Button>
                 </div>
               </div>
             </CardHeader>
@@ -708,12 +719,20 @@ export default function TicketDetailPage() {
                     showUploadTime={true}
                     className="border-0 bg-transparent"
                   />
+                ) : activeTab === 'expenses' ? (
+                  <TicketLinkedExpensesPanel
+                    ticket={ticket}
+                    canEdit={true}
+                    onRefresh={fetchTicketDetails}
+                  />
                 ) : (
                   <TicketComments ticketId={ticket.id} />
                 )}
               </div>
             </CardContent>
           </Card>
+
+          <LiveTicketTrackingPanel ticket={ticket} onTicketUpdated={fetchTicketDetails} />
 
           <Card className="shadow-sm border-border/50 hover:shadow-md transition-shadow duration-200">
             <CardHeader className="bg-gradient-to-r from-[#96AEC2]/10 to-[#EEC1BF]/10/50 rounded-t-lg border-b">

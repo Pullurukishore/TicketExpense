@@ -7,8 +7,16 @@ export async function getPendingApprovals(req: any, res: Response) {
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
-    let claimWhere: any = { status: 'PENDING' };
-    let advanceWhere: any = { status: 'PENDING' };
+    const requestedStatus = String(req.query.status || 'PENDING').toUpperCase();
+    const statusCondition =
+      requestedStatus === 'ALL'
+        ? { in: ['PENDING', 'APPROVED', 'REJECTED', 'PAID', 'SETTLED'] }
+        : requestedStatus === 'APPROVED'
+          ? { in: ['APPROVED', 'PAID', 'SETTLED'] }
+          : requestedStatus;
+
+    let claimWhere: any = { status: statusCondition };
+    let advanceWhere: any = { status: statusCondition };
 
     // Zone Manager / Zone User approval scope
     if (user.role === 'ZONE_MANAGER' || user.role === 'ZONE_USER' || user.role === 'LEAD') {
@@ -31,18 +39,18 @@ export async function getPendingApprovals(req: any, res: Response) {
         teamUserIds.push(user.id);
 
         claimWhere = {
-          status: 'PENDING',
+          status: statusCondition,
           OR: [
             { submittedBy: { in: teamUserIds } },
-            { ticket: { serviceZoneId: { in: assignedZoneIds } } }
+            { ticket: { zoneId: { in: assignedZoneIds } } }
           ],
         };
 
         advanceWhere = {
-          status: 'PENDING',
+          status: statusCondition,
           OR: [
             { requestedBy: { in: teamUserIds } },
-            { ticket: { serviceZoneId: { in: assignedZoneIds } } }
+            { ticket: { zoneId: { in: assignedZoneIds } } }
           ],
         };
       }
@@ -56,7 +64,13 @@ export async function getPendingApprovals(req: any, res: Response) {
             select: { id: true, name: true, employeeCode: true, email: true },
           },
           ticket: {
-            select: { id: true, ticketNumber: true, title: true },
+            select: { id: true, ticketNumber: true, title: true, zoneId: true },
+          },
+          activityLog: {
+            select: { id: true, title: true, activityType: true, startTime: true },
+          },
+          activitySchedule: {
+            select: { id: true, activityType: true, scheduledDate: true },
           },
           items: true,
           approvals: {
@@ -90,7 +104,32 @@ export async function getPendingApprovals(req: any, res: Response) {
       }),
     ]);
 
-    res.json({ claims: pendingClaims, advances: pendingAdvances });
+    const unifiedApprovals = [
+      ...pendingClaims.map((c: any) => ({
+        id: `EXP-${c.id}`,
+        recordId: c.id,
+        type: 'EXPENSE',
+        action: c.status === 'PAID' ? 'APPROVED' : c.status,
+        claimId: c.id,
+        claim: c,
+        approver: c.approvals?.[0]?.approver || null,
+        approvalId: c.approvals?.[0]?.id || null,
+        createdAt: c.submittedAt || c.createdAt,
+      })),
+      ...pendingAdvances.map((adv: any) => ({
+        id: `ADV-${adv.id}`,
+        recordId: adv.id,
+        type: 'ADVANCE',
+        action: adv.status === 'SETTLED' ? 'APPROVED' : adv.status,
+        advanceId: adv.id,
+        advance: adv,
+        approver: adv.approvals?.[0]?.approver || null,
+        approvalId: adv.approvals?.[0]?.id || null,
+        createdAt: adv.submittedAt || adv.createdAt,
+      })),
+    ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    res.json({ approvals: unifiedApprovals, claims: pendingClaims, advances: pendingAdvances });
   } catch (error: any) {
     console.error('getPendingApprovals error:', error);
     res.status(500).json({ error: error.message || 'Internal server error' });

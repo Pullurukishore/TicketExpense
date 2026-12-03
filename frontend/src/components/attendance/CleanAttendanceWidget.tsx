@@ -14,9 +14,12 @@ import {
   AlertCircle,
   RotateCcw,
   Navigation,
-  X
+  X,
+  Receipt
 } from 'lucide-react';
 import { apiClient } from '@/lib/api/api-client';
+import { expenseService } from '@/services/expense.service';
+import WorkExpenseLinker, { WorkExpenseContext } from '@/components/expenses/WorkExpenseLinker';
 import EnhancedLocationCapture from '@/components/activity/EnhancedLocationCapture';
 import { LocationData as EnhancedLocationData } from '@/hooks/useEnhancedLocation';
 
@@ -57,9 +60,22 @@ interface AttendanceLocationData {
   source: 'gps' | 'manual' | 'network';
 }
 
+export interface PendingExpenseItem {
+  kind: 'ticket' | 'activity';
+  id: number;
+  title: string;
+  subtitle?: string;
+  status?: string;
+  context: WorkExpenseContext;
+}
+
 interface CleanAttendanceWidgetProps {
   onStatusChange?: (data?: AttendanceData) => void;
   initialData?: AttendanceData;
+  pendingExpensesCount?: number;
+  pendingExpenseItems?: PendingExpenseItem[];
+  onResolveExpenseNow?: (item: PendingExpenseItem) => void;
+  onMarkNoExpense?: (kind: 'ticket' | 'activity', id: number) => void | Promise<void>;
 }
 
 interface LocationCaptureState {
@@ -77,9 +93,15 @@ interface EnhancedLocationCaptureState {
 
 export default function CleanAttendanceWidget({
   onStatusChange,
-  initialData
+  initialData,
+  pendingExpensesCount,
+  pendingExpenseItems,
+  onResolveExpenseNow,
+  onMarkNoExpense,
 }: CleanAttendanceWidgetProps) {
   const [attendanceData, setAttendanceData] = useState<AttendanceData | null>(initialData || null);
+  const [internalLinkerContext, setInternalLinkerContext] = useState<WorkExpenseContext | null>(null);
+  const [settlingKey, setSettlingKey] = useState<string | null>(null);
   const [stats, setStats] = useState<AttendanceStats | null>(null);
   const [loading, setLoading] = useState(!initialData);
   const [actionLoading, setActionLoading] = useState(false);
@@ -611,7 +633,7 @@ export default function CleanAttendanceWidget({
                   <p className="text-white/70 text-[10px] font-black uppercase tracking-widest mt-1">Operational Telemetry</p>
                   {attendanceData?.attendance && (
                     <p className="text-white/40 text-[9px] font-bold truncate max-w-[150px] mt-0.5 flex items-center gap-1">
-                      <div className={`w-1 h-1 rounded-full ${attendanceData.isCheckedIn ? 'bg-[#A2B9AF]' : 'bg-[#E17F70]'}`}></div>
+                      <span className={`inline-block shrink-0 w-1 h-1 rounded-full ${attendanceData.isCheckedIn ? 'bg-[#A2B9AF]' : 'bg-[#E17F70]'}`}></span>
                       {attendanceData.isCheckedIn
                         ? (attendanceData.attendance.checkInAddress || 'Checked In')
                         : (attendanceData.attendance.checkOutAddress || 'Checked Out')}
@@ -723,9 +745,9 @@ export default function CleanAttendanceWidget({
                 <div className="min-w-0 flex-1">
                   <p className="text-[10px] font-black text-[#546A7A] uppercase tracking-widest flex items-center gap-2">
                     Security Telemetry Validated
-                    <div className="w-4 h-4 rounded-full bg-[#82A094] flex items-center justify-center">
+                    <span className="w-4 h-4 rounded-full bg-[#82A094] inline-flex items-center justify-center">
                       <CheckCircle className="w-2.5 h-2.5 text-white" />
-                    </div>
+                    </span>
                   </p>
                   <p className="text-xs text-[#5D6E73] mt-1 line-clamp-2 leading-relaxed pr-2">
                     {enhancedLocationState.capturedLocation.address || `${enhancedLocationState.capturedLocation.latitude.toFixed(6)}, ${enhancedLocationState.capturedLocation.longitude.toFixed(6)}`}
@@ -783,6 +805,84 @@ export default function CleanAttendanceWidget({
             </div>
           </div>
         )}
+        {/* Pre-Checkout Expense Reminder Banner (Non-blocking) */}
+        {attendanceData?.isCheckedIn && ((pendingExpenseItems?.length || 0) > 0 || (pendingExpensesCount || 0) > 0) && (
+          <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50/90 p-3.5 text-left">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-bold text-amber-900">
+                  {pendingExpenseItems?.length || pendingExpensesCount} work item{((pendingExpenseItems?.length || pendingExpensesCount) ?? 0) > 1 ? 's' : ''} still pending expense confirmation today
+                </p>
+                <p className="text-[11px] text-amber-700 mt-0.5">
+                  Attach bills now or mark No Expense before checking out. (Optional — checkout remains unlocked)
+                </p>
+                {pendingExpenseItems && pendingExpenseItems.length > 0 && (
+                  <div className="mt-2.5 space-y-2">
+                    {pendingExpenseItems.slice(0, 3).map((item) => {
+                      const rowKey = `${item.kind}-${item.id}`;
+                      const isSettling = settlingKey === rowKey;
+                      return (
+                        <div
+                          key={rowKey}
+                          className="flex flex-wrap items-center justify-between gap-2 bg-white rounded-xl p-2.5 border border-amber-100"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold text-[#546A7A] truncate">{item.title}</p>
+                            {item.subtitle && (
+                              <p className="text-[11px] text-[#5D6E73] truncate">{item.subtitle}</p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => {
+                                if (onResolveExpenseNow) {
+                                  onResolveExpenseNow(item);
+                                } else {
+                                  setInternalLinkerContext(item.context);
+                                }
+                              }}
+                              className="h-7 px-2.5 text-[11px] bg-[#4F6A64] hover:bg-[#3f5752] text-white"
+                            >
+                              <Receipt className="w-3 h-3 mr-1" />
+                              Add Expense
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isSettling}
+                              onClick={async () => {
+                                setSettlingKey(rowKey);
+                                try {
+                                  if (onMarkNoExpense) {
+                                    await onMarkNoExpense(item.kind, item.id);
+                                  } else if (item.kind === 'ticket') {
+                                    await expenseService.setTicketExpenseResolution(item.id, 'NO_EXPENSE');
+                                  } else {
+                                    await expenseService.setActivityExpenseResolution(item.id, 'NO_EXPENSE');
+                                  }
+                                } finally {
+                                  setSettlingKey(null);
+                                }
+                              }}
+                              className="h-7 px-2 text-[11px] border-[#AEBFC3] text-[#5D6E73]"
+                            >
+                              {isSettling ? '...' : 'No Expense'}
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {renderActionButton()}
         <Button
           variant="ghost"
@@ -807,6 +907,17 @@ export default function CleanAttendanceWidget({
             </div>
           </div>
         </div>
+      )}
+      {internalLinkerContext && (
+        <WorkExpenseLinker
+          isOpen={Boolean(internalLinkerContext)}
+          onClose={() => setInternalLinkerContext(null)}
+          context={internalLinkerContext}
+          onSuccess={() => {
+            setInternalLinkerContext(null);
+            if (onStatusChange) onStatusChange(attendanceData || undefined);
+          }}
+        />
       )}
     </div>
   );

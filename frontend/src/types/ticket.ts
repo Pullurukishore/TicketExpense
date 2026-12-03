@@ -69,7 +69,9 @@ export interface Asset {
   id: number;
   machineId?: string;
   model: string;
+  serialNo?: string;
   serialNumber?: string;
+  location?: string;
   purchaseDate?: string;
   warrantyEndDate?: string;
   amcEndDate?: string;
@@ -115,6 +117,23 @@ export interface Ticket {
   assignmentStatus?: 'PENDING' | 'ACCEPTED' | 'REJECTED';
   assignmentRespondedAt?: string;
   assignmentNotes?: string;
+  // Visit & Live Location Tracking fields
+  visitPlannedDate?: string;
+  visitStartedAt?: string;
+  visitReachedAt?: string;
+  visitInProgressAt?: string;
+  visitResolvedAt?: string;
+  visitCompletedDate?: string;
+  onsiteStartLocation?: string;
+  onsiteEndLocation?: string;
+  onsiteLocationHistory?: string;
+  liveLatitude?: number | null;
+  liveLongitude?: number | null;
+  liveLocationAddress?: string | null;
+  liveLocationAccuracy?: number | null;
+  liveLocationUpdatedAt?: string | null;
+  isLiveTrackingActive?: boolean;
+  expenseResolutionStatus?: 'UNRESOLVED' | 'NO_EXPENSE' | 'CLAIMED' | 'REMIND_LATER';
   // Relations
   customer: Customer;
   createdBy: User;
@@ -128,6 +147,14 @@ export interface Ticket {
   comments?: Comment[];
   statusHistory?: TicketStatusHistory[];
   poRequests?: PORequest[];
+  onsiteVisitLogs?: any[];
+  expenseClaims?: any[];
+  scheduledActivities?: any[];
+  _count?: {
+    expenseClaims?: number;
+    comments?: number;
+    reports?: number;
+  };
 }
 
 export interface TicketFormValues {

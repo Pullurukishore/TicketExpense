@@ -14,6 +14,7 @@ import { logger } from './utils/logger';
 import { CustomWebSocket } from './types/custom';
 import { cronService } from './services/cron.service';
 import { LocalPhotoStorageService } from './services/local-photo-storage.service';
+import { registerWebSocketServer } from './services/ws-broadcast.service';
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 5000;
 
@@ -25,6 +26,7 @@ const wss = new WebSocketServer({
   server,
   path: '/api/notifications/ws'
 });
+registerWebSocketServer(wss);
 
 // Handle WebSocket connections
 wss.on('connection', async (ws: WebSocket, req: IncomingMessage) => {
@@ -59,6 +61,7 @@ wss.on('connection', async (ws: WebSocket, req: IncomingMessage) => {
       return;
     }
 
+    customWs.userRole = user.role || undefined;
     logger.info(`New WebSocket connection: ${customWs.userId} (${user.role})`);
   } catch (error) {
     logger.error('WebSocket auth failed:', error);

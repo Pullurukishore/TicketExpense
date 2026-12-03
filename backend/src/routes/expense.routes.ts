@@ -8,6 +8,7 @@ import {
   updateExpense,
   deleteExpense,
   submitExpense,
+  linkExpenseToWork,
 } from '../controllers/expense/expense.controller';
 import {
   previewExpenseImport,
@@ -16,7 +17,7 @@ import {
   getImportTargets,
 } from '../controllers/expense/import.controller';
 import { authenticate, requireRole } from '../middleware/auth.middleware';
-import { upload } from '../config/multer';
+import { upload, receiptUpload } from '../config/multer';
 
 const excelUpload = multer({
   storage: multer.memoryStorage(),
@@ -52,18 +53,31 @@ router.post('/', createExpense);
 router.put('/:id', updateExpense);
 router.delete('/:id', deleteExpense);
 router.post('/:id/submit', submitExpense);
+router.patch('/:id/link', linkExpenseToWork);
 
-// Receipt upload
-router.post('/upload/receipt', upload.single('receipt'), (req: any, res: any) => {
+const formatUploadedReceipt = (file: Express.Multer.File) => ({
+  url: `/storage/images/receipts/${file.filename}`,
+  filename: file.filename,
+  originalName: file.originalname,
+  size: file.size,
+  type: file.mimetype,
+});
+
+// Receipt upload (single & batch)
+router.post('/upload/receipt', receiptUpload.single('receipt'), (req: any, res: any) => {
   if (!req.file) {
     return res.status(400).json({ error: 'No file uploaded.' });
   }
+  res.json(formatUploadedReceipt(req.file));
+});
+
+router.post('/upload/receipts', receiptUpload.array('receipts', 10), (req: any, res: any) => {
+  const files = (req.files as Express.Multer.File[]) || [];
+  if (!files.length) {
+    return res.status(400).json({ error: 'No files uploaded.' });
+  }
   res.json({
-    url: `/images/${req.file.filename}`,
-    filename: req.file.filename,
-    originalName: req.file.originalname,
-    size: req.file.size,
-    type: req.file.mimetype,
+    files: files.map(formatUploadedReceipt),
   });
 });
 

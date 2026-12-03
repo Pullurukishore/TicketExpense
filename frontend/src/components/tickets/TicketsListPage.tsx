@@ -47,7 +47,9 @@ import {
   Ticket,
   Shield,
   Headphones,
-  Download
+  Download,
+  Navigation,
+  Receipt
 } from 'lucide-react'
 import Link from 'next/link'
 import { apiService } from '@/services/api'
@@ -174,6 +176,7 @@ export default function TicketsListPage({
         if (selectedView === 'Assigned to Service Person') params.view = 'assigned-to-service-person'
         if (selectedView === 'Assigned to Zone Manager') params.view = 'assigned-to-zone-manager'
         if (selectedView === 'Assigned to Expert Helpdesk') params.view = 'assigned-to-expert-helpdesk'
+        if (selectedView === 'Live Onsite') params.liveOnly = 'true'
       }
 
       const response = await apiService.getTickets(params)
@@ -365,7 +368,8 @@ export default function TicketsListPage({
               { id: 'Assigned to Zone', label: 'Zone', icon: Users, color: 'bg-[#96AEC2] hover:bg-[#6F8A9D]' },
               { id: 'Assigned to Service Person', label: 'Service', icon: Wrench, color: 'bg-[#82A094] hover:bg-[#4F6A64]' },
               { id: 'Assigned to Zone Manager', label: 'Manager', icon: Shield, color: 'bg-[#6F8A9D] hover:bg-[#546A7A]' },
-              { id: 'Assigned to Expert Helpdesk', label: 'Expert', icon: Headphones, color: 'bg-[#92A2A5] hover:bg-[#757777]' }
+              { id: 'Assigned to Expert Helpdesk', label: 'Expert', icon: Headphones, color: 'bg-[#92A2A5] hover:bg-[#757777]' },
+              { id: 'Live Onsite', label: 'Live Onsite', icon: Navigation, color: 'bg-emerald-600 hover:bg-emerald-700' }
             ].map(tab => (
               <Button
                 key={tab.id}
@@ -463,9 +467,31 @@ export default function TicketsListPage({
                         <p className="text-[10px] text-[#979796]">{ticket.zone?.name || 'No Zone'}</p>
                       </td>
                       <td className="px-4 py-3">
-                        <span className={`px-2.5 py-1 text-[10px] font-bold rounded-full shadow-sm text-white ${getStatusStyle(ticket.status)}`}>
-                          {ticket.status?.replace(/_/g, ' ')}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span className={`px-2.5 py-1 text-[10px] font-bold rounded-full shadow-sm text-white ${getStatusStyle(ticket.status)}`}>
+                            {ticket.status?.replace(/_/g, ' ')}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1">
+                            {ticket.isLiveTrackingActive && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 text-emerald-700">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                Live GPS
+                              </span>
+                            )}
+                            {ticket._count?.expenseClaims > 0 && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-[#96AEC2]/20 text-[#546A7A]">
+                                <Receipt className="h-2.5 w-2.5" />
+                                {ticket._count.expenseClaims} Exp
+                              </span>
+                            )}
+                            {(!ticket._count?.expenseClaims || ticket._count.expenseClaims === 0) &&
+                              ticket.expenseResolutionStatus === 'REMIND_LATER' && (
+                                <span className="px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-amber-100 text-amber-800">
+                                  Bill Pending
+                                </span>
+                              )}
+                          </div>
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <span className={`px-2 py-1 text-[10px] font-bold rounded-md border ${getPriorityStyle(ticket.priority)}`}>

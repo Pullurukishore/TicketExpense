@@ -37,7 +37,7 @@ export async function getAdvances(req: any, res: Response) {
 
         where.OR = [
           { requestedBy: { in: teamUserIds } },
-          { ticket: { serviceZoneId: { in: assignedZoneIds } } },
+          { ticket: { zoneId: { in: assignedZoneIds } } },
         ];
       }
     }

@@ -177,6 +177,12 @@ export default function NewExpensePage() {
   const [editId, setEditId] = useState(null);
   const [isEditMode, setIsEditMode] = useState(false);
   const [editLoading, setEditLoading] = useState(false);
+  const [ticketId, setTicketId] = useState(null);
+  const [activityLogId, setActivityLogId] = useState(null);
+  const [activityScheduleId, setActivityScheduleId] = useState(null);
+  const [availableTickets, setAvailableTickets] = useState([]);
+  const [availableActivities, setAvailableActivities] = useState([]);
+  const [existingClaimsCount, setExistingClaimsCount] = useState(0);
 
   // 2. Down-by-down Stacked Expense Items Array
   const [items, setItems] = useState([
@@ -375,6 +381,27 @@ export default function NewExpensePage() {
         loadExpenseForEdit(targetId);
       } else {
         // Auto-fill from ticket or any activity schedule integration query params
+        const ticketIdParam = params.get('ticketId');
+        if (ticketIdParam) {
+          const parsedTid = parseInt(ticketIdParam, 10);
+          if (!isNaN(parsedTid)) {
+            setTicketId(parsedTid);
+            api.get(`/expenses?ticketId=${parsedTid}&limit=5`).then((r) => {
+              const list = r.data?.expenses || (Array.isArray(r.data) ? r.data : []);
+              setExistingClaimsCount(list.length);
+            }).catch(() => null);
+          }
+        }
+        const activityIdParam = params.get('activityLogId') || params.get('activityId');
+        if (activityIdParam) {
+          const parsedAid = parseInt(activityIdParam, 10);
+          if (!isNaN(parsedAid)) setActivityLogId(parsedAid);
+        }
+        const scheduleIdParam = params.get('activityScheduleId');
+        if (scheduleIdParam) {
+          const parsedSid = parseInt(scheduleIdParam, 10);
+          if (!isNaN(parsedSid)) setActivityScheduleId(parsedSid);
+        }
         const ticketNoParam = params.get('ticketNo');
         if (ticketNoParam) setTicketNo(ticketNoParam);
         const customerParam = params.get('customer');
@@ -428,7 +455,77 @@ export default function NewExpensePage() {
         }
       }
     }
+
+    // Load user's tickets and recent activities for quick Work-to-Expense linking
+    Promise.allSettled([
+      api.get('/tickets?limit=30'),
+      api.get('/activities?limit=15&includeTicket=true'),
+    ]).then(([tRes, aRes]) => {
+      if (tRes.status === 'fulfilled') {
+        const d = tRes.value?.data;
+        const list = d?.tickets || d?.data || (Array.isArray(d) ? d : []);
+        setAvailableTickets(list);
+      }
+      if (aRes.status === 'fulfilled') {
+        const d = aRes.value?.data;
+        const list = d?.activities || (Array.isArray(d) ? d : []);
+        setAvailableActivities(list);
+      }
+    });
   }, []);
+
+  const handleLinkTicketSelect = async (selectedTid) => {
+    if (!selectedTid) {
+      setTicketId(null);
+      setExistingClaimsCount(0);
+      return;
+    }
+    const tid = parseInt(selectedTid, 10);
+    setTicketId(tid);
+    const t = availableTickets.find((item) => item.id === tid);
+    if (t) {
+      setTicketNo(String(t.ticketNumber || t.id));
+      if (!customer && t.customer?.companyName) setCustomer(t.customer.companyName);
+      if (!place && (t.customer?.address || t.asset?.location)) setPlace(t.customer?.address || t.asset?.location || '');
+      if (!machineNo && (t.asset?.serialNo || t.asset?.serialNumber)) setMachineNo(t.asset.serialNo || t.asset.serialNumber || '');
+      if (!poSoNo && t.poNumber) setPoSoNo(t.poNumber);
+      if (!purpose) setPurpose('Breakdown Maintenance');
+      const countFromTicket = t._count?.expenseClaims || 0;
+      setExistingClaimsCount(countFromTicket);
+      try {
+        const res = await api.get(`/expenses?ticketId=${tid}&limit=5`);
+        const list = res.data?.expenses || (Array.isArray(res.data) ? res.data : []);
+        setExistingClaimsCount(list.length);
+      } catch {
+        // keep cached count
+      }
+    }
+  };
+
+  const handleLinkActivitySelect = (selectedAid) => {
+    if (!selectedAid) {
+      setActivityLogId(null);
+      return;
+    }
+    const aid = parseInt(selectedAid, 10);
+    setActivityLogId(aid);
+    const a = availableActivities.find((item) => item.id === aid);
+    if (a) {
+      if (a.activityScheduleId) setActivityScheduleId(a.activityScheduleId);
+      if (a.ticket?.id) {
+        setTicketId(a.ticket.id);
+        setTicketNo(String(a.ticket.ticketNumber || a.ticket.id));
+      }
+      if (!place && a.location) setPlace(a.location);
+      if (!purpose) {
+        if (a.activityType === 'INSTALLATION') setPurpose('Installation & Commissioning');
+        else if (a.activityType === 'MAINTENANCE' || a.activityType === 'MAINTENANCE_PLANNED') setPurpose('Preventive Maintenance (AMC)');
+        else if (a.activityType === 'SPARE_REPLACEMENT') setPurpose('Spare Parts Replacement');
+        else if (a.activityType === 'TICKET_WORK') setPurpose('Breakdown Maintenance');
+        else setPurpose('Other');
+      }
+    }
+  };
 
   const loadExpenseForEdit = async (id) => {
     try {
@@ -824,9 +921,16 @@ export default function NewExpensePage() {
       return false;
     }
 
-    // 5. Validate PO / SO No (Mandatory for all except 'Other')
-    if (purpose !== 'Other' && (!poSoNo || !poSoNo.trim())) {
-      setError('PO / SO No is required. Please enter the Purchase Order or Sales Order number.');
+    // 5. Validate PO / SO No (Mandatory except for 'Other' or Ticket/Activity-linked expenses)
+    if (
+      purpose !== 'Other' &&
+      (!poSoNo || !poSoNo.trim()) &&
+      !ticketId &&
+      !ticketNo.trim() &&
+      !activityLogId &&
+      !activityScheduleId
+    ) {
+      setError('PO / SO No is required unless linked to a Ticket / Activity or Purpose is Other.');
       errorsMap.poSoNo = true;
       setFieldErrors(errorsMap);
       return false;
@@ -933,15 +1037,24 @@ export default function NewExpensePage() {
         customer: customer.trim(),
         place: place.trim(),
         location: place.trim(),
+        ticketId: ticketId || undefined,
+        activityLogId: activityLogId || undefined,
+        activityScheduleId: activityScheduleId || undefined,
         ticketNo: ticketNo.trim() || null,
         machineNo: machineNo.trim() || null,
         purpose: effectivePurpose.trim(),
         poSoNo: poSoNo.trim() || null,
         receipts: combinedReceiptsUrl || null,
+        submitImmediately: !saveAsDraft,
         items: items.map((i) => ({
           category: i.category,
           amount: parseFloat(i.amount),
           merchant: (i.merchant || '').trim(),
+          travelMode: i.category === 'TRAVELLING' ? i.travelMode || null : null,
+          fromLocation: i.category === 'TRAVELLING' ? (i.fromLocation || '').trim() || null : null,
+          toLocation: i.category === 'TRAVELLING' ? (i.toLocation || '').trim() || null : null,
+          distanceKm: i.category === 'TRAVELLING' && i.distanceKm ? parseFloat(i.distanceKm) : null,
+          isRoundTrip: Boolean(i.isRoundTrip),
           expenseDate: i.expenseDate || claimDate,
           description: buildDescription(i),
           // Attach combined final receipts to items so existing table/PDF views see proof
@@ -957,7 +1070,7 @@ export default function NewExpensePage() {
         }
       } else {
         res = await api.post('/expenses', payload);
-        if (!saveAsDraft) {
+        if (!saveAsDraft && res.data?.status !== 'PENDING') {
           await api.post(`/expenses/${res.data.id}/submit`);
         }
       }
@@ -1189,6 +1302,52 @@ export default function NewExpensePage() {
                   )}
                 </div>
               </div>
+
+              {/* Quick Link to Assigned Ticket / Recent Activity */}
+              {(availableTickets.length > 0 || availableActivities.length > 0) && (
+                <div className={styles.formRow}>
+                  <div className={styles.labelCol}>
+                    <label className={styles.fieldLabel}>
+                      Link Work Item
+                    </label>
+                    <span className={styles.fieldSublabel}>Auto-fill from Ticket or Activity (Optional)</span>
+                  </div>
+                  <div className={styles.inputCol}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
+                      <select
+                        className={styles.textInput}
+                        value={ticketId || ''}
+                        onChange={(e) => handleLinkTicketSelect(e.target.value)}
+                      >
+                        <option value="">-- Select Assigned Ticket (Optional) --</option>
+                        {availableTickets.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            #{t.ticketNumber || t.id} - {t.customer?.companyName || t.title}
+                          </option>
+                        ))}
+                      </select>
+
+                      <select
+                        className={styles.textInput}
+                        value={activityLogId || ''}
+                        onChange={(e) => handleLinkActivitySelect(e.target.value)}
+                      >
+                        <option value="">-- Select Recent Activity (Optional) --</option>
+                        {availableActivities.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.title} ({a.activityType})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {existingClaimsCount > 0 && (
+                      <div style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, background: '#FEF3C7', border: '1px solid #F59E0B', color: '#92400E', fontSize: 12, fontWeight: 500 }}>
+                        Note: {existingClaimsCount} expense claim{existingClaimsCount > 1 ? 's are' : ' is'} already linked to this ticket. Please verify so you do not submit duplicates.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* 4. Ticket No (Optional) */}
               <div className={styles.formRow}>

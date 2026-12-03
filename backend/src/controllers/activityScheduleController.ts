@@ -340,8 +340,35 @@ export const getActivitySchedules = async (req: Request, res: Response) => {
           ticket: {
             select: {
               id: true,
+              ticketNumber: true,
               title: true,
               status: true,
+              priority: true,
+              poNumber: true,
+              expenseResolutionStatus: true,
+              customer: {
+                select: {
+                  id: true,
+                  companyName: true,
+                  address: true,
+                },
+              },
+              asset: {
+                select: {
+                  id: true,
+                  serialNo: true,
+                  model: true,
+                  location: true,
+                },
+              },
+              contact: {
+                select: {
+                  id: true,
+                  name: true,
+                  phone: true,
+                  email: true,
+                },
+              },
             },
           },
           zone: {
@@ -354,6 +381,32 @@ export const getActivitySchedules = async (req: Request, res: Response) => {
             select: {
               id: true,
               companyName: true,
+              address: true,
+            },
+          },
+          activityLogs: {
+            select: {
+              id: true,
+              activityType: true,
+              startTime: true,
+              endTime: true,
+              expenseResolutionStatus: true,
+            },
+            orderBy: {
+              startTime: 'desc',
+            },
+            take: 3,
+          },
+          expenseClaims: {
+            select: {
+              id: true,
+              claimNumber: true,
+              totalAmount: true,
+              status: true,
+              claimDate: true,
+            },
+            orderBy: {
+              createdAt: 'desc',
             },
           },
         },
@@ -430,9 +483,12 @@ export const getActivityScheduleById = async (req: Request, res: Response) => {
         ticket: {
           select: {
             id: true,
+            ticketNumber: true,
             title: true,
             status: true,
             priority: true,
+            poNumber: true,
+            expenseResolutionStatus: true,
             customer: {
               select: {
                 id: true,
@@ -471,6 +527,17 @@ export const getActivityScheduleById = async (req: Request, res: Response) => {
             address: true,
           },
         },
+        expenseClaims: {
+          include: {
+            items: true,
+            submitter: {
+              select: { id: true, name: true, employeeCode: true },
+            },
+          },
+          orderBy: {
+            createdAt: 'desc',
+          },
+        },
       },
     });
 
@@ -499,14 +566,19 @@ export const getActivityScheduleById = async (req: Request, res: Response) => {
     // Fetch related activities for this schedule (activities linked via metadata.activityScheduleId)
     let relatedActivities: any[] = [];
     if (schedule) {
-      // Query 1: Find activities linked via metadata.activityScheduleId
+      // Query 1: Find activities linked via activityScheduleId or metadata.activityScheduleId
       const activitiesByScheduleId = await prisma.dailyActivityLog.findMany({
         where: {
           userId: schedule.servicePersonId,
-          metadata: {
-            path: ['activityScheduleId'],
-            equals: schedule.id,
-          },
+          OR: [
+            { activityScheduleId: schedule.id },
+            {
+              metadata: {
+                path: ['activityScheduleId'],
+                equals: schedule.id,
+              },
+            },
+          ],
         },
         include: {
           ActivityStage: {

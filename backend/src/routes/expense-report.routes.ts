@@ -11,5 +11,6 @@ router.use(authenticate);
 
 router.get('/dashboard', getDashboardStats);
 router.get('/poso', getPoSoCostingReport);
+router.get('/poso-costing', getPoSoCostingReport);
 
 export default router;

@@ -11,6 +11,14 @@ import { Badge } from '@/components/ui/badge';
 import { StatusBadge } from './StatusBadge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { apiClient } from '@/lib/api/api-client';
+import {
+  InlineStatusExpenseFields,
+  InlineExpenseDraftState,
+  createInitialInlineExpenseDraft,
+  validateInlineExpenseDraft,
+  submitInlineExpenseDraft,
+} from '@/components/expenses/InlineStatusExpenseFields';
+import { WorkExpenseContext } from '@/components/expenses/WorkExpenseLinker';
 import { 
   ArrowRight, 
   AlertTriangle, 
@@ -371,7 +379,20 @@ type StatusChangeDialogProps = {
   isOpen: boolean;
   currentStatus: TicketStatusType;
   ticketId?: string | number;
+  activityLogId?: number | string;
+  activityScheduleId?: number | string;
   userRole?: UserRole;
+  ticketSummary?: {
+    ticketNumber?: number | string;
+    customerId?: number;
+    customerName?: string;
+    assetId?: number;
+    machineNo?: string;
+    poSoNo?: string;
+    zone?: string;
+    location?: string;
+    linkedExpensesCount?: number;
+  };
   onClose: () => void;
   onStatusChange: (status: TicketStatusType, comments?: string, location?: LocationData, photos?: PhotoData) => Promise<void>;
 };
@@ -380,7 +401,10 @@ export function StatusChangeDialog({
   isOpen, 
   currentStatus,
   ticketId,
+  activityLogId,
+  activityScheduleId,
   userRole,
+  ticketSummary,
   onClose, 
   onStatusChange 
 }: StatusChangeDialogProps) {
@@ -388,6 +412,9 @@ export function StatusChangeDialog({
   const [selectedStatus, setSelectedStatus] = useState<TicketStatusType | ''>('');
   const [comments, setComments] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [expenseDraft, setExpenseDraft] = useState<InlineExpenseDraftState>(() =>
+    createInitialInlineExpenseDraft({}, false)
+  );
   const [currentLocation, setCurrentLocation] = useState<{lat: number, lng: number, address?: string} | null>(null);
   const [isCapturingLocation, setIsCapturingLocation] = useState(false);
   const [capturedPhotos, setCapturedPhotos] = useState<CapturedPhoto[]>([]);
@@ -583,6 +610,93 @@ export function StatusChangeDialog({
 
   const selectedOption = selectedStatus ? statusOptions.find(opt => opt.value === selectedStatus) : null;
   const showComments = selectedOption?.requiresComment;
+  const isCompletionExpenseStatus = Boolean(
+    selectedStatus &&
+      [
+        TicketStatus.ONSITE_VISIT_RESOLVED,
+        TicketStatus.ONSITE_VISIT_COMPLETED,
+        TicketStatus.RESOLVED,
+        TicketStatus.CLOSED_PENDING,
+      ].includes(selectedStatus as any)
+  );
+  const showExpensePrompt = Boolean(
+    userRole === UserRole.SERVICE_PERSON &&
+      ticketId &&
+      selectedStatus &&
+      [
+        TicketStatus.IN_PROGRESS,
+        TicketStatus.IN_PROCESS,
+        TicketStatus.WORK_IN_PROGRESS,
+        TicketStatus['WORK IN PROGRESS'],
+        TicketStatus.ONSITE_VISIT,
+        TicketStatus.ONSITE_VISIT_PLANNED,
+        TicketStatus.ONSITE_VISIT_STARTED,
+        TicketStatus.ONSITE_VISIT_REACHED,
+        TicketStatus.ONSITE_VISIT_IN_PROGRESS,
+        TicketStatus.ONSITE_VISIT_RESOLVED,
+        TicketStatus.ONSITE_VISIT_PENDING,
+        TicketStatus.ONSITE_VISIT_COMPLETED,
+        TicketStatus.RESOLVED,
+        TicketStatus.CLOSED_PENDING,
+      ].includes(selectedStatus as any)
+  );
+
+  const expenseContext: WorkExpenseContext = useMemo(
+    () => ({
+      ticketId,
+      ticketNo: ticketId ? String(ticketSummary?.ticketNumber || ticketId) : undefined,
+      activityLogId: activityLogId ? Number(activityLogId) : undefined,
+      activityScheduleId: activityScheduleId ? Number(activityScheduleId) : undefined,
+      customerId: ticketSummary?.customerId,
+      customerName: ticketSummary?.customerName,
+      assetId: ticketSummary?.assetId,
+      machineNo: ticketSummary?.machineNo,
+      poSoNo: ticketSummary?.poSoNo,
+      zone: ticketSummary?.zone,
+      location: ticketSummary?.location || currentLocation?.address,
+      toLocation: ticketSummary?.location || currentLocation?.address,
+      purpose: 'Breakdown Maintenance',
+    }),
+    [ticketId, activityLogId, activityScheduleId, ticketSummary, currentLocation?.address]
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setExpenseDraft(
+      createInitialInlineExpenseDraft(
+        expenseContext,
+        isCompletionExpenseStatus,
+        enhancedLocationState.capturedLocation?.address || currentLocation?.address
+      )
+    );
+  }, [isOpen, ticketId, activityLogId, activityScheduleId]);
+
+  useEffect(() => {
+    if (!selectedStatus) return;
+    setExpenseDraft((prev) => ({
+      ...prev,
+      mode:
+        prev.mode === 'ADD_NOW'
+          ? 'ADD_NOW'
+          : isCompletionExpenseStatus
+            ? 'NO_EXPENSE'
+            : 'SKIP',
+    }));
+  }, [selectedStatus, isCompletionExpenseStatus]);
+
+  useEffect(() => {
+    const gpsAddr = enhancedLocationState.capturedLocation?.address || currentLocation?.address;
+    if (!gpsAddr) return;
+    setExpenseDraft((prev) => ({
+      ...prev,
+      place: prev.place || gpsAddr,
+      rows: prev.rows.map((r, i) =>
+        i === 0 && r.category === 'TRAVELLING' && !r.fromLocation
+          ? { ...r, fromLocation: gpsAddr }
+          : r
+      ),
+    }));
+  }, [enhancedLocationState.capturedLocation?.address, currentLocation?.address]);
 
   const handleStatusChange = async () => {
     if (!selectedStatus) return;
@@ -606,6 +720,14 @@ export function StatusChangeDialog({
     if (selectedStatus === TicketStatus.CLOSED_PENDING && capturedPhotos.length === 0) {
       alert('Closure report photos are required. Please take at least one photo.');
       return;
+    }
+
+    if (showExpensePrompt) {
+      const expenseErr = validateInlineExpenseDraft(expenseDraft);
+      if (expenseErr) {
+        alert(expenseErr);
+        return;
+      }
     }
     
     try {
@@ -681,6 +803,28 @@ export function StatusChangeDialog({
         }
       }
       
+      if (showExpensePrompt && ticketId) {
+        try {
+          const { createdClaim } = await submitInlineExpenseDraft({
+            draft: expenseDraft,
+            context: expenseContext,
+            fallbackLocation: enhancedLocationState.capturedLocation?.address || currentLocation?.address,
+          });
+          if (createdClaim) {
+            toast({
+              title: 'Expense Linked',
+              description: `Expense claim ${createdClaim.claimNumber} saved and linked to ticket.`,
+            });
+          }
+        } catch (expErr: any) {
+          toast({
+            title: 'Status Updated (Expense Save Failed)',
+            description: expErr?.response?.data?.error || 'Ticket status updated, but expense could not be saved.',
+            variant: 'destructive',
+          });
+        }
+      }
+
       handleClose();
     } finally {
       setIsSubmitting(false);
@@ -694,6 +838,7 @@ export function StatusChangeDialog({
     setIsCapturingLocation(false);
     setCapturedPhotos([]);
     setReportFile(null);
+    setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, false));
     setEnhancedLocationState({
       capturedLocation: null,
       showLocationCapture: false,
@@ -1078,6 +1223,34 @@ export function StatusChangeDialog({
                 required={true}
                 label="Completion Photos"
                 description="Take photos of the completed work"
+              />
+            </div>
+          )}
+          {/* Inline Expense Fields directly inside Ticket Status Popup */}
+          {showExpensePrompt && (
+            <div className="mt-4">
+              <InlineStatusExpenseFields
+                value={expenseDraft}
+                onChange={setExpenseDraft}
+                context={expenseContext}
+                isCompletionStatus={isCompletionExpenseStatus}
+                capturedLocation={
+                  enhancedLocationState.capturedLocation
+                    ? {
+                        latitude: enhancedLocationState.capturedLocation.latitude,
+                        longitude: enhancedLocationState.capturedLocation.longitude,
+                        address: enhancedLocationState.capturedLocation.address,
+                      }
+                    : currentLocation
+                      ? {
+                          latitude: currentLocation.lat,
+                          longitude: currentLocation.lng,
+                          address: currentLocation.address,
+                        }
+                      : null
+                }
+                linkedCount={ticketSummary?.linkedExpensesCount || 0}
+                disabled={isSubmitting}
               />
             </div>
           )}

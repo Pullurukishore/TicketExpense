@@ -36,7 +36,9 @@ import {
   respondToAssignment,
   importTickets,
   previewTicketImport,
-  deleteTicket
+  deleteTicket,
+  updateLiveLocation,
+  setTicketExpenseResolution
 } from '../controllers/ticket.controller';
 import { authenticate, requireRole } from '../middleware/auth.middleware';
 import { validateRequest } from '../middleware/validate-request';
@@ -482,6 +484,35 @@ router.get(
   ],
   requireRole(['ADMIN', 'SERVICE_PERSON', 'ZONE_USER', 'EXPERT_HELPDESK']),
   getOnsiteVisitTracking
+);
+
+// Update live GPS location for active ticket tracking
+router.post(
+  '/:id/live-location',
+  [
+    param('id').isInt().toInt().withMessage('Invalid ticket ID'),
+    body('latitude').isFloat().withMessage('Valid latitude is required'),
+    body('longitude').isFloat().withMessage('Valid longitude is required'),
+    body('accuracy').optional().isFloat(),
+    body('address').optional().trim(),
+    validateRequest
+  ],
+  requireRole(['ADMIN', 'SERVICE_PERSON', 'ZONE_USER', 'ZONE_MANAGER', 'EXPERT_HELPDESK']),
+  updateLiveLocation
+);
+
+// Update ticket expense resolution status (NO_EXPENSE | REMIND_LATER | CLAIMED | UNRESOLVED)
+router.post(
+  '/:id/expense-resolution',
+  [
+    param('id').isInt().toInt().withMessage('Invalid ticket ID'),
+    body('status')
+      .isIn(['UNRESOLVED', 'NO_EXPENSE', 'CLAIMED', 'REMIND_LATER'])
+      .withMessage('Invalid expense resolution status'),
+    validateRequest
+  ],
+  requireRole(['ADMIN', 'SERVICE_PERSON', 'ZONE_USER', 'ZONE_MANAGER', 'EXPERT_HELPDESK']),
+  setTicketExpenseResolution
 );
 
 // Enhanced update status with lifecycle validation

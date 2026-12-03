@@ -94,4 +94,45 @@ export const expenseService = {
     });
     return res.data;
   },
+
+  async uploadReceipts(files: File[]) {
+    const formData = new FormData();
+    files.forEach((f) => formData.append('receipts', f, f.name || 'receipt.jpg'));
+    const res = await api.post('/expenses/upload/receipts', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    return res.data;
+  },
+
+  async linkExpense(
+    id: number | string,
+    payload: {
+      ticketId?: number | null;
+      ticketNo?: string | null;
+      activityLogId?: number | null;
+      activityScheduleId?: number | null;
+      submitNow?: boolean;
+    }
+  ) {
+    const res = await api.patch(`/expenses/${id}/link`, payload);
+    return res.data;
+  },
+
+  async setTicketExpenseResolution(
+    ticketId: number | string,
+    status: 'UNRESOLVED' | 'NO_EXPENSE' | 'CLAIMED' | 'REMIND_LATER'
+  ) {
+    const res = await api.post(`/tickets/${ticketId}/expense-resolution`, { status });
+    return res.data;
+  },
+
+  async setActivityExpenseResolution(
+    activityId: number | string,
+    status: 'UNRESOLVED' | 'NO_EXPENSE' | 'CLAIMED' | 'REMIND_LATER'
+  ) {
+    const res = await api.post(`/activities/${activityId}/expense-resolution`, { status });
+    return res.data;
+  },
 };

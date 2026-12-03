@@ -132,8 +132,9 @@ export default function ApprovalsPage() {
   const fetchApprovals = async () => {
     setLoading(true);
     try {
-      const res = await api.get(`/approvals?status=${filter}`);
-      setApprovals(res.data);
+      const res = await api.get(`/expense-approvals?status=${filter}`);
+      const payload = res.data;
+      setApprovals(Array.isArray(payload) ? payload : (payload?.approvals || []));
     } catch (err) {
       console.error('Failed to load approvals:', err);
     } finally {
@@ -141,10 +142,21 @@ export default function ApprovalsPage() {
     }
   };
 
-  const handleApprove = async (approvalId) => {
-    setActionLoading(approvalId);
+  const handleApprove = async (approvalIdOrItem) => {
+    const item = typeof approvalIdOrItem === 'object'
+      ? approvalIdOrItem
+      : approvals.find((a) => a.id === approvalIdOrItem);
+    const loadingKey = item?.id ?? approvalIdOrItem;
+    setActionLoading(loadingKey);
     try {
-      await api.post(`/approvals/${approvalId}/approve`, { comments: 'Approved' });
+      const isAdvance = item?.type === 'ADVANCE';
+      const targetId = isAdvance
+        ? (item?.advanceId || item?.advance?.id || item?.recordId || loadingKey)
+        : (item?.claimId || item?.claim?.id || item?.recordId || loadingKey);
+      const endpoint = isAdvance
+        ? `/expense-approvals/advances/${targetId}/approve`
+        : `/expense-approvals/expenses/${targetId}/approve`;
+      await api.post(endpoint, { comments: 'Approved' });
       await fetchApprovals();
     } catch (err) {
       alert(err.response?.data?.error || 'Failed to approve request.');
@@ -158,9 +170,19 @@ export default function ApprovalsPage() {
       alert('Please provide a reason for rejecting.');
       return;
     }
-    setActionLoading(rejectModal);
+    const item = typeof rejectModal === 'object'
+      ? rejectModal
+      : approvals.find((a) => a.id === rejectModal);
+    setActionLoading(item?.id ?? rejectModal);
     try {
-      await api.post(`/approvals/${rejectModal}/reject`, { comments: rejectReason.trim() });
+      const isAdvance = item?.type === 'ADVANCE';
+      const targetId = isAdvance
+        ? (item?.advanceId || item?.advance?.id || item?.recordId || rejectModal)
+        : (item?.claimId || item?.claim?.id || item?.recordId || rejectModal);
+      const endpoint = isAdvance
+        ? `/expense-approvals/advances/${targetId}/reject`
+        : `/expense-approvals/expenses/${targetId}/reject`;
+      await api.post(endpoint, { comments: rejectReason.trim() });
       setRejectModal(null);
       setRejectReason('');
       await fetchApprovals();
@@ -651,7 +673,7 @@ export default function ApprovalsPage() {
             const displayMachine = !isAdvance ? a.claim?.machineNo : null;
             const displayPoSo = isAdvance ? a.advance?.poSoNo : a.claim?.poSoNo;
             const detailLink = isAdvance
-              ? `/advances/${a.advance?.id || a.advanceId}`
+              ? `/expenses/advances/${a.advance?.id || a.advanceId}`
               : `/expenses/${a.claim?.id || a.claimId}`;
 
             // Extract all proof receipts for this item (if expense)

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -21,19 +21,40 @@ import { apiClient } from '@/lib/api/api-client';
 import EnhancedLocationCapture from '@/components/activity/EnhancedLocationCapture';
 import { LocationData } from '@/hooks/useEnhancedLocation';
 import PhotoCapture, { CapturedPhoto } from '@/components/photo/PhotoCapture';
+import {
+  InlineStatusExpenseFields,
+  InlineExpenseDraftState,
+  createInitialInlineExpenseDraft,
+  validateInlineExpenseDraft,
+  submitInlineExpenseDraft,
+} from '@/components/expenses/InlineStatusExpenseFields';
+import { WorkExpenseContext } from '@/components/expenses/WorkExpenseLinker';
 
 interface Ticket {
   id: number;
   ticketNumber?: number;
+  poNumber?: string;
+  zone?: {
+    id?: number;
+    name: string;
+  };
+  expenseResolutionStatus?: string;
   title: string;
   status: string;
   priority: string;
   customer?: {
+    id?: number;
     companyName: string;
+    address?: string;
   };
   asset?: {
+    id?: number;
+    serialNo?: string;
     serialNumber: string;
     model: string;
+  };
+  _count?: {
+    expenseClaims?: number;
   };
 }
 
@@ -150,14 +171,64 @@ export function TicketStatusDialogWithLocation({
   const [showLocationCapture, setShowLocationCapture] = useState(false);
   const [capturedLocation, setCapturedLocation] = useState<LocationData | null>(null);
   const [capturedPhotos, setCapturedPhotos] = useState<CapturedPhoto[]>([]);
+  const [expenseDraft, setExpenseDraft] = useState<InlineExpenseDraftState>(() =>
+    createInitialInlineExpenseDraft({}, false)
+  );
   const { toast } = useToast();
 
   const selectedOption = STATUS_OPTIONS.find(opt => opt.key === selectedStatus);
+  const isCompletionStatus = Boolean(
+    selectedOption && ['ONSITE_VISIT_RESOLVED', 'RESOLVED'].includes(selectedOption.status)
+  );
+  const showInlineExpenseSection = Boolean(
+    selectedOption &&
+      ['start_work', 'travel_to_site', 'arrived_onsite', 'working_onsite', 'complete_work', 'resolve_ticket'].includes(
+        selectedOption.key
+      )
+  );
+
+  const expenseContext: WorkExpenseContext = useMemo(
+    () => ({
+      ticketId: ticket?.id,
+      ticketNo: ticket ? String(ticket.ticketNumber ?? ticket.id) : undefined,
+      customerId: ticket?.customer?.id,
+      customerName: ticket?.customer?.companyName,
+      assetId: ticket?.asset?.id,
+      machineNo:
+        ticket?.asset?.serialNo ||
+        (ticket?.asset?.serialNumber && ticket.asset.serialNumber !== 'N/A'
+          ? ticket.asset.serialNumber
+          : undefined),
+      poSoNo: ticket?.poNumber,
+      zone: ticket?.zone?.name,
+      location: ticket?.customer?.address,
+      toLocation: ticket?.customer?.address,
+      purpose: 'Breakdown Maintenance',
+    }),
+    [ticket]
+  );
+
+  useEffect(() => {
+    if (!isOpen || !ticket) return;
+    setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, isCompletionStatus, capturedLocation?.address));
+  }, [isOpen, ticket?.id]);
 
   const handleStatusSelect = (statusKey: string) => {
     const option = STATUS_OPTIONS.find(opt => opt.key === statusKey);
+    const nextIsCompletion = Boolean(
+      option && ['ONSITE_VISIT_RESOLVED', 'RESOLVED'].includes(option.status)
+    );
     setSelectedStatus(statusKey);
-    
+    setExpenseDraft((prev) => ({
+      ...prev,
+      mode:
+        prev.mode === 'ADD_NOW'
+          ? 'ADD_NOW'
+          : nextIsCompletion
+            ? 'NO_EXPENSE'
+            : 'SKIP',
+    }));
+
     // If location is required and not captured, show location capture
     if (option?.requiresLocation && !capturedLocation) {
       setShowLocationCapture(true);
@@ -167,7 +238,16 @@ export function TicketStatusDialogWithLocation({
   const handleLocationCapture = (location: LocationData) => {
     setCapturedLocation(location);
     setShowLocationCapture(false);
-    
+    setExpenseDraft((prev) => ({
+      ...prev,
+      place: prev.place || location.address || '',
+      rows: prev.rows.map((r, i) =>
+        i === 0 && r.category === 'TRAVELLING' && !r.fromLocation
+          ? { ...r, fromLocation: location.address || `${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}` }
+          : r
+      ),
+    }));
+
     toast({
       title: 'Location Captured',
       description: `Location accuracy: ±${Math.round(location.accuracy || 0)}m`,
@@ -220,6 +300,18 @@ export function TicketStatusDialogWithLocation({
       return;
     }
 
+    if (showInlineExpenseSection) {
+      const expenseErr = validateInlineExpenseDraft(expenseDraft);
+      if (expenseErr) {
+        toast({
+          title: 'Expense Details Needed',
+          description: expenseErr,
+          variant: 'destructive',
+        });
+        return;
+      }
+    }
+
     setIsUpdating(true);
 
     try {
@@ -250,10 +342,30 @@ export function TicketStatusDialogWithLocation({
 
       const response = await apiClient.patch(`/tickets/${ticket.id}/status`, requestData);
 
-      if (response.data) {
+      if (response.data || (response as any).success || response) {
+        let claimNote = '';
+        if (showInlineExpenseSection) {
+          try {
+            const { createdClaim } = await submitInlineExpenseDraft({
+              draft: expenseDraft,
+              context: expenseContext,
+              fallbackLocation: capturedLocation?.address,
+            });
+            if (createdClaim) {
+              claimNote = ` & linked expense ${createdClaim.claimNumber}`;
+            }
+          } catch (expErr: any) {
+            toast({
+              title: 'Status Updated (Expense Save Failed)',
+              description: expErr?.response?.data?.error || 'Status updated, but expense could not be saved.',
+              variant: 'destructive',
+            });
+          }
+        }
+
         toast({
           title: 'Status Updated',
-          description: `Ticket status changed to ${selectedOption.label}`,
+          description: `Ticket status changed to ${selectedOption.label}${claimNote}`,
         });
 
         // Reset form
@@ -261,11 +373,9 @@ export function TicketStatusDialogWithLocation({
         setComment('');
         setCapturedLocation(null);
         setCapturedPhotos([]);
-        
-        // Close dialog first
+        setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, false));
+
         onClose();
-        
-        // Then notify parent to refresh data
         await onStatusUpdate();
       }
     } catch (error: any) {
@@ -285,6 +395,7 @@ export function TicketStatusDialogWithLocation({
     setCapturedLocation(null);
     setCapturedPhotos([]);
     setShowLocationCapture(false);
+    setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, false));
     onClose();
   };
 
@@ -327,7 +438,7 @@ export function TicketStatusDialogWithLocation({
       )}
 
       {/* Main Status Dialog */}
-      <Dialog open={isOpen} onOpenChange={handleClose}>
+      <Dialog open={isOpen} onOpenChange={(open) => { if (!open) handleClose(); }}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center space-x-2">
@@ -454,6 +565,19 @@ export function TicketStatusDialogWithLocation({
                   className="w-full"
                 />
               </div>
+            )}
+
+            {/* Inline Expense Fields directly inside Ticket Status Popup */}
+            {showInlineExpenseSection && (
+              <InlineStatusExpenseFields
+                value={expenseDraft}
+                onChange={setExpenseDraft}
+                context={expenseContext}
+                isCompletionStatus={isCompletionStatus}
+                capturedLocation={capturedLocation}
+                linkedCount={ticket._count?.expenseClaims || 0}
+                disabled={isUpdating}
+              />
             )}
 
             {/* Action Buttons */}

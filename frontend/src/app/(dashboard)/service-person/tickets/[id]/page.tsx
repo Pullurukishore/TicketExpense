@@ -23,6 +23,8 @@ import {
   Calendar,
   Receipt
 } from 'lucide-react';
+import { LiveTicketTrackingPanel, TicketLinkedExpensesPanel } from '@/components/tickets/LiveTicketTrackingPanel';
+import WorkExpenseLinker from '@/components/expenses/WorkExpenseLinker';
 import { useToast } from '@/components/ui/use-toast';
 import { Ticket } from '@/types/ticket';
 import { apiClient } from '@/lib/api/api-client';
@@ -77,8 +79,9 @@ export default function ServicePersonTicketDetailPage() {
   const { user } = useAuth();
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'details' | 'comments' | 'activity'>('details');
+  const [activeTab, setActiveTab] = useState<'details' | 'comments' | 'activity' | 'expenses'>('details');
   const [isStatusDialogOpen, setIsStatusDialogOpen] = useState(false);
+  const [isExpenseLinkerOpen, setIsExpenseLinkerOpen] = useState(false);
   const [statusHistory, setStatusHistory] = useState<any[]>([]);
 
   const fetchTicketDetails = async () => {
@@ -209,15 +212,17 @@ export default function ServicePersonTicketDetailPage() {
             <p className="text-[#5D6E73]">{ticket.title}</p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <StatusBadge status={ticket.status} />
           <PriorityBadge priority={ticket.priority} />
-          <Link href={`/expenses/new?ticketNo=${encodeURIComponent(ticket.ticketNumber || ticket.id)}&customer=${encodeURIComponent(ticket.customer?.companyName || '')}&machineNo=${encodeURIComponent(ticket.asset?.serialNumber || '')}&location=${encodeURIComponent(ticket.customer?.address || ticket.customer?.city || '')}`}>
-            <Button variant="outline" className="border-indigo-500/40 text-indigo-400 hover:bg-indigo-500/10 font-semibold">
-              <Receipt className="h-4 w-4 mr-2" />
-              Claim Expense
-            </Button>
-          </Link>
+          <Button
+            variant="outline"
+            onClick={() => setIsExpenseLinkerOpen(true)}
+            className="border-emerald-500/40 text-emerald-700 hover:bg-emerald-50 font-semibold"
+          >
+            <Receipt className="h-4 w-4 mr-2" />
+            Add / Link Expense
+          </Button>
           <Button onClick={() => setIsStatusDialogOpen(true)}>
             <Wrench className="h-4 w-4 mr-2" />
             Update Status
@@ -225,11 +230,15 @@ export default function ServicePersonTicketDetailPage() {
         </div>
       </div>
 
+      {/* Live GPS & Onsite Tracking */}
+      <LiveTicketTrackingPanel ticket={ticket} onTicketUpdated={fetchTicketDetails} />
+
       {/* Tabs */}
       <div className="border-b">
-        <nav className="flex space-x-8">
+        <nav className="flex flex-wrap gap-6">
           {[
             { id: 'details', label: 'Details', icon: FileText },
+            { id: 'expenses', label: `Expenses (${ticket.expenseClaims?.length ?? ticket._count?.expenseClaims ?? 0})`, icon: Receipt },
             { id: 'comments', label: 'Comments', icon: MessageSquare },
             { id: 'activity', label: 'Activity', icon: Activity }
           ].map(({ id, label, icon: Icon }) => (
@@ -317,6 +326,14 @@ export default function ServicePersonTicketDetailPage() {
                 </div>
               </CardContent>
             </Card>
+          )}
+
+          {activeTab === 'expenses' && (
+            <TicketLinkedExpensesPanel
+              ticket={ticket}
+              canEdit={true}
+              onRefresh={fetchTicketDetails}
+            />
           )}
 
           {activeTab === 'comments' && (
@@ -436,16 +453,25 @@ export default function ServicePersonTicketDetailPage() {
       <TicketStatusDialogWithLocation
         ticket={ticket ? {
           id: ticket.id,
+          ticketNumber: ticket.ticketNumber,
+          poNumber: ticket.poNumber,
+          zone: ticket.zone,
+          expenseResolutionStatus: ticket.expenseResolutionStatus,
           title: ticket.title,
           status: ticket.status,
           priority: ticket.priority,
           customer: ticket.customer ? {
-            companyName: ticket.customer.companyName
+            id: ticket.customer.id,
+            companyName: ticket.customer.companyName,
+            address: ticket.customer.address,
           } : undefined,
           asset: ticket.asset ? {
-            serialNumber: ticket.asset.serialNumber || 'N/A',
+            id: ticket.asset.id,
+            serialNo: ticket.asset.serialNo,
+            serialNumber: ticket.asset.serialNo || ticket.asset.serialNumber || 'N/A',
             model: ticket.asset.model || 'N/A'
-          } : undefined
+          } : undefined,
+          _count: ticket._count,
         } : null}
         isOpen={isStatusDialogOpen}
         onClose={() => setIsStatusDialogOpen(false)}
@@ -454,6 +480,31 @@ export default function ServicePersonTicketDetailPage() {
         }}
         accuracyThreshold={50}
       />
+
+      {ticket && isExpenseLinkerOpen && (
+        <WorkExpenseLinker
+          isOpen={isExpenseLinkerOpen}
+          onClose={() => setIsExpenseLinkerOpen(false)}
+          context={{
+            ticketId: ticket.id,
+            ticketNo: String(ticket.ticketNumber ?? ticket.id),
+            customerId: ticket.customer?.id,
+            customerName: ticket.customer?.companyName,
+            assetId: ticket.asset?.id,
+            machineNo: ticket.asset?.serialNo || ticket.asset?.serialNumber,
+            poSoNo: ticket.poNumber,
+            zone: ticket.zone?.name,
+            location: ticket.customer?.address || ticket.asset?.location,
+            toLocation: ticket.customer?.address || ticket.asset?.location,
+            purpose: 'Breakdown Maintenance',
+          }}
+          onSuccess={() => {
+            setIsExpenseLinkerOpen(false);
+            fetchTicketDetails();
+            setActiveTab('expenses');
+          }}
+        />
+      )}
     </div>
   );
 }

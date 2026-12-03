@@ -261,6 +261,13 @@ model Ticket {
   visitReachedAt          DateTime?
   visitResolvedAt         DateTime?
   visitStartedAt          DateTime?
+  liveLatitude            Float?
+  liveLongitude           Float?
+  liveLocationAddress     String?
+  liveLocationAccuracy    Float?
+  liveLocationUpdatedAt   DateTime?
+  isLiveTrackingActive    Boolean                 @default(false)
+  expenseResolutionStatus ExpenseResolutionStatus @default(UNRESOLVED)
   callType                CallType?
   supportMode             SupportMode?
   // Assignment Acceptance
@@ -509,27 +516,32 @@ model Attendance {
 }
 
 model DailyActivityLog {
-  id            Int              @id @default(autoincrement())
-  userId        Int
-  ticketId      Int?
-  activityType  ActivityType
-  title         String?
-  description   String?
-  startTime     DateTime
-  endTime       DateTime?
-  duration      Int?
-  location      String?
-  latitude      Decimal?         @db.Decimal(10, 7)
-  longitude     Decimal?         @db.Decimal(10, 7)
-  metadata      Json?
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
-  ActivityStage ActivityStage[]
-  ticket        Ticket?          @relation("TicketActivityLogs", fields: [ticketId], references: [id], onDelete: Cascade)
-  user          User             @relation("UserActivityLogs", fields: [userId], references: [id], onDelete: Cascade)
+  id                      Int                     @id @default(autoincrement())
+  userId                  Int
+  ticketId                Int?
+  activityScheduleId      Int?
+  activityType            ActivityType
+  title                   String?
+  description             String?
+  startTime               DateTime
+  endTime                 DateTime?
+  duration                Int?
+  location                String?
+  latitude                Decimal?                @db.Decimal(10, 7)
+  longitude               Decimal?                @db.Decimal(10, 7)
+  expenseResolutionStatus ExpenseResolutionStatus @default(UNRESOLVED)
+  metadata                Json?
+  createdAt               DateTime                @default(now())
+  updatedAt               DateTime                @updatedAt
+  ActivityStage           ActivityStage[]
+  ticket                  Ticket?                 @relation("TicketActivityLogs", fields: [ticketId], references: [id], onDelete: Cascade)
+  user                    User                    @relation("UserActivityLogs", fields: [userId], references: [id], onDelete: Cascade)
+  activitySchedule        ActivitySchedule?       @relation("ScheduleActivityLogs", fields: [activityScheduleId], references: [id], onDelete: SetNull)
+  expenseClaims           ExpenseClaim[]          @relation("ActivityExpenses")
 
   @@index([userId, startTime])
   @@index([ticketId])
+  @@index([activityScheduleId])
   @@index([activityType])
 }
 
@@ -573,6 +585,8 @@ model ActivitySchedule {
   metadata          Json?
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
+  activityLogs      DailyActivityLog[] @relation("ScheduleActivityLogs")
+  expenseClaims     ExpenseClaim[]     @relation("ScheduleExpenses")
 
   @@index([servicePersonId, scheduledDate])
   @@index([scheduledById])
@@ -1727,6 +1741,13 @@ enum ApprovalAction {
   REJECTED
 }
 
+enum ExpenseResolutionStatus {
+  UNRESOLVED
+  NO_EXPENSE
+  CLAIMED
+  REMIND_LATER
+}
+
 model ExpenseClaim {
   id              Int                @id @default(autoincrement())
   claimNumber     String             @unique @map("claim_number")
@@ -1738,9 +1759,11 @@ model ExpenseClaim {
   importBatchId   Int?               @map("import_batch_id")
   
   // Direct relational links to TicketExpense core entities:
-  ticketId        Int?               @map("ticket_id")
-  customerId      Int?               @map("customer_id")
-  assetId         Int?               @map("asset_id")
+  ticketId           Int?            @map("ticket_id")
+  activityLogId      Int?            @map("activity_log_id")
+  activityScheduleId Int?            @map("activity_schedule_id")
+  customerId         Int?            @map("customer_id")
+  assetId            Int?            @map("asset_id")
   
   // Text fallbacks (for Excel imports and historical records):
   ticketNo        String?            @map("ticket_no")
@@ -1756,17 +1779,21 @@ model ExpenseClaim {
   updatedAt       DateTime           @updatedAt @map("updated_at")
 
   // Relations
-  submitter       User               @relation("SubmittedClaims", fields: [submittedBy], references: [id])
-  ticket          Ticket?            @relation("TicketExpenses", fields: [ticketId], references: [id], onDelete: SetNull)
-  customerRel     Customer?          @relation("CustomerExpenses", fields: [customerId], references: [id], onDelete: SetNull)
-  assetRel        Asset?             @relation("AssetExpenses", fields: [assetId], references: [id], onDelete: SetNull)
-  importBatch     ExpenseImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
-  items           ExpenseItem[]
-  approvals       ExpenseApproval[]
-  settledAdvances Advance[]          @relation("SettledAgainstClaim")
+  submitter        User               @relation("SubmittedClaims", fields: [submittedBy], references: [id])
+  ticket           Ticket?            @relation("TicketExpenses", fields: [ticketId], references: [id], onDelete: SetNull)
+  activityLog      DailyActivityLog?  @relation("ActivityExpenses", fields: [activityLogId], references: [id], onDelete: SetNull)
+  activitySchedule ActivitySchedule?  @relation("ScheduleExpenses", fields: [activityScheduleId], references: [id], onDelete: SetNull)
+  customerRel      Customer?          @relation("CustomerExpenses", fields: [customerId], references: [id], onDelete: SetNull)
+  assetRel         Asset?             @relation("AssetExpenses", fields: [assetId], references: [id], onDelete: SetNull)
+  importBatch      ExpenseImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  items            ExpenseItem[]
+  approvals        ExpenseApproval[]
+  settledAdvances  Advance[]          @relation("SettledAgainstClaim")
 
   @@index([submittedBy, status])
   @@index([ticketId])
+  @@index([activityLogId])
+  @@index([activityScheduleId])
   @@index([poSoNo])
   @@map("expense_claims")
 }
@@ -1778,6 +1805,12 @@ model ExpenseItem {
   amount           Float
   expenseDate      DateTime        @map("expense_date")
   description      String?
+  travelMode       String?         @map("travel_mode")
+  fromLocation     String?         @map("from_location")
+  toLocation       String?         @map("to_location")
+  distanceKm       Float?          @map("distance_km")
+  isRoundTrip      Boolean         @default(false) @map("is_round_trip")
+  merchant         String?
   receiptUrl       String?         @map("receipt_url")
   externalRef      String?         @unique @map("external_ref")
   externalCategory String?         @map("external_category")

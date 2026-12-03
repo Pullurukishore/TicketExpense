@@ -247,7 +247,7 @@ export default function ReportsClient({ initialTab = 'monthly', standalone = fal
       if (posoFilter.to) params.append('to', posoFilter.to);
       if (posoFilter.status) params.append('status', posoFilter.status);
 
-      const res = await api.get(`/reports/poso-costing?${params.toString()}`);
+      const res = await api.get(`/expense-reports/poso-costing?${params.toString()}`);
       setPosoData(res.data);
     } catch (err) {
       console.error('Fetch PO/SO report error:', err);
@@ -2098,7 +2098,7 @@ export default function ReportsClient({ initialTab = 'monthly', standalone = fal
                         return (
                           <tr
                             key={grp.poSoNo}
-                            onClick={() => router.push(`/reports/poso/${encodeURIComponent(grp.poSoNo)}`)}
+                            onClick={() => router.push(`/expenses/reports/poso/${encodeURIComponent(grp.poSoNo)}`)}
                             className={styles.clickableTableRow}
                             title="Click to open full project intelligence page for this PO / SO"
                           >
@@ -2224,7 +2224,7 @@ export default function ReportsClient({ initialTab = 'monthly', standalone = fal
                               <button
                                 type="button"
                                 className={styles.viewDetailsBtn}
-                                onClick={() => router.push(`/reports/poso/${encodeURIComponent(grp.poSoNo)}`)}
+                                onClick={() => router.push(`/expenses/reports/poso/${encodeURIComponent(grp.poSoNo)}`)}
                                 title={`Inspect ${grp.poSoNo}`}
                               >
                                 Inspect →
@@ -2501,7 +2501,7 @@ export default function ReportsClient({ initialTab = 'monthly', standalone = fal
                             <button
                               type="button"
                               className={styles.viewDetailsBtn}
-                              onClick={() => router.push(`/reports/poso/${encodeURIComponent(grp.poSoNo)}`)}
+                              onClick={() => router.push(`/expenses/reports/poso/${encodeURIComponent(grp.poSoNo)}`)}
                               title={`Inspect ${grp.poSoNo}`}
                             >
                               Inspect →

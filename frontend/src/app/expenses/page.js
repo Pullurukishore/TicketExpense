@@ -35,7 +35,7 @@ export default function DashboardPage() {
     setError('');
 
     try {
-      const res = await api.get('/reports/dashboard');
+      const res = await api.get('/expense-reports/dashboard');
       setStats(res.data);
     } catch (err) {
       console.error('Dashboard error:', err);

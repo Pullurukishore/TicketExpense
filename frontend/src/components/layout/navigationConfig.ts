@@ -18,6 +18,7 @@ import {
   UploadCloud,
   Building2,
   Layers,
+  Receipt,
 } from "lucide-react";
 
 export type NavItem = {
@@ -211,6 +212,14 @@ export const servicePersonNavigation: NavItem[] = [
     roles: [UserRole.SERVICE_PERSON],
     iconColor: "text-[#546A7A]",
     iconBgColor: "bg-[#96AEC2]/10"
+  },
+  {
+    title: "My Expenses",
+    href: "/expenses/claims",
+    icon: Receipt,
+    roles: [UserRole.SERVICE_PERSON],
+    iconColor: "text-[#4F6A64]",
+    iconBgColor: "bg-[#82A094]/10"
   },
 ];
 

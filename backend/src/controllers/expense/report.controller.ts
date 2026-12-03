@@ -13,28 +13,152 @@ export async function getDashboardStats(req: any, res: Response) {
     if (user.role === 'SERVICE_PERSON') {
       claimWhere.submittedBy = user.id;
       advanceWhere.requestedBy = user.id;
+    } else if (user.role === 'ZONE_MANAGER' || user.role === 'ZONE_USER' || user.role === 'LEAD') {
+      const userZones = await (prisma as any).servicePersonZone.findMany({
+        where: { userId: user.id },
+        select: { serviceZoneId: true },
+      });
+      const assignedZoneIds = userZones.map((z: any) => z.serviceZoneId);
+      if (user.zoneId && !isNaN(parseInt(user.zoneId))) {
+        assignedZoneIds.push(parseInt(user.zoneId));
+      }
+      if (assignedZoneIds.length > 0) {
+        const teamUsers = await (prisma as any).servicePersonZone.findMany({
+          where: { serviceZoneId: { in: assignedZoneIds } },
+          select: { userId: true },
+        });
+        const teamUserIds = Array.from(new Set([...teamUsers.map((t: any) => t.userId), user.id]));
+        claimWhere = {
+          OR: [
+            { submittedBy: { in: teamUserIds } },
+            { ticket: { zoneId: { in: assignedZoneIds } } },
+          ],
+        };
+        advanceWhere = {
+          OR: [
+            { requestedBy: { in: teamUserIds } },
+            { ticket: { zoneId: { in: assignedZoneIds } } },
+          ],
+        };
+      }
     }
 
-    const [totalClaims, pendingClaims, approvedClaims, totalAdvances, pendingAdvances] = await Promise.all([
+    const [
+      totalClaims,
+      pendingClaims,
+      approvedClaims,
+      rejectedClaims,
+      paidClaims,
+      totalAdvances,
+      pendingAdvances,
+      approvedAdvances,
+      settledAdvances,
+      rejectedAdvances,
+      recentExpenses,
+      recentAdvances,
+      claimItems,
+    ] = await Promise.all([
       (prisma as any).expenseClaim.count({ where: claimWhere }),
       (prisma as any).expenseClaim.count({ where: { ...claimWhere, status: 'PENDING' } }),
       (prisma as any).expenseClaim.count({ where: { ...claimWhere, status: 'APPROVED' } }),
+      (prisma as any).expenseClaim.count({ where: { ...claimWhere, status: 'REJECTED' } }),
+      (prisma as any).expenseClaim.count({ where: { ...claimWhere, status: 'PAID' } }),
       (prisma as any).advance.count({ where: advanceWhere }),
       (prisma as any).advance.count({ where: { ...advanceWhere, status: 'PENDING' } }),
+      (prisma as any).advance.count({ where: { ...advanceWhere, status: 'APPROVED' } }),
+      (prisma as any).advance.count({ where: { ...advanceWhere, status: 'SETTLED' } }),
+      (prisma as any).advance.count({ where: { ...advanceWhere, status: 'REJECTED' } }),
+      (prisma as any).expenseClaim.findMany({
+        where: claimWhere,
+        include: {
+          submitter: { select: { id: true, name: true, email: true } },
+          ticket: { select: { id: true, ticketNumber: true, title: true } },
+          items: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
+      (prisma as any).advance.findMany({
+        where: advanceWhere,
+        include: {
+          requester: { select: { id: true, name: true, email: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
+      (prisma as any).expenseItem.findMany({
+        where: { claim: claimWhere },
+        select: { category: true, amount: true },
+      }),
     ]);
 
-    const approvedClaimSums = await (prisma as any).expenseClaim.aggregate({
-      where: { ...claimWhere, status: 'APPROVED' },
-      _sum: { totalAmount: true },
-    });
+    const [
+      approvedClaimSums,
+      totalClaimSums,
+      approvedAdvanceSums,
+      settledAdvanceSums,
+      pendingAdvanceSums,
+    ] = await Promise.all([
+      (prisma as any).expenseClaim.aggregate({
+        where: { ...claimWhere, status: { in: ['APPROVED', 'PAID'] } },
+        _sum: { totalAmount: true },
+      }),
+      (prisma as any).expenseClaim.aggregate({
+        where: { ...claimWhere, status: { not: 'REJECTED' } },
+        _sum: { totalAmount: true },
+      }),
+      (prisma as any).advance.aggregate({
+        where: { ...advanceWhere, status: 'APPROVED' },
+        _sum: { amount: true },
+      }),
+      (prisma as any).advance.aggregate({
+        where: { ...advanceWhere, status: 'SETTLED' },
+        _sum: { amount: true },
+      }),
+      (prisma as any).advance.aggregate({
+        where: { ...advanceWhere, status: 'PENDING' },
+        _sum: { amount: true },
+      }),
+    ]);
+
+    const byCategory = { DA: 0, TRAVELLING: 0, ROOMS: 0, OTHERS: 0 };
+    for (const item of claimItems) {
+      const cat = String(item.category || 'OTHERS').toUpperCase();
+      const amt = Number(item.amount || 0);
+      if (cat === 'DA') byCategory.DA += amt;
+      else if (cat === 'TRAVELLING' || cat === 'TRAVEL') byCategory.TRAVELLING += amt;
+      else if (cat === 'ROOMS') byCategory.ROOMS += amt;
+      else byCategory.OTHERS += amt;
+    }
+
+    const totalSpent = Number(totalClaimSums._sum.totalAmount || 0);
+    const approvedAmount = Number(approvedClaimSums._sum.totalAmount || 0);
+    const activeAdvanceBalance = Number(approvedAdvanceSums._sum.amount || 0);
+    const settledAdvanceAmount = Number(settledAdvanceSums._sum.amount || 0);
+    const pendingAdvanceAmount = Number(pendingAdvanceSums._sum.amount || 0);
+    const totalAdvanceReceived = activeAdvanceBalance + settledAdvanceAmount;
 
     res.json({
       totalClaims,
       pendingClaims,
       approvedClaims,
+      rejectedClaims,
+      paidClaims,
+      totalSpent,
+      approvedAmount,
       totalAdvances,
       pendingAdvances,
-      approvedAmount: approvedClaimSums._sum.totalAmount || 0,
+      approvedAdvances,
+      settledAdvances,
+      rejectedAdvances,
+      totalAdvanceReceived,
+      activeAdvanceBalance,
+      settledAdvanceAmount,
+      pendingAdvanceAmount,
+      netBalance: totalSpent - totalAdvanceReceived,
+      byCategory,
+      recentExpenses,
+      recentAdvances,
     });
   } catch (error: any) {
     console.error('getDashboardStats error:', error);

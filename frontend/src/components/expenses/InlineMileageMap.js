@@ -24,7 +24,7 @@ export default function InlineMileageMap({
   toCoords = null,
   distanceKm = '',
   isRoundTrip = false,
-  ratePerKm = 6.0,
+  ratePerKm = 5.0,
   amount = '',
   onChange,
 }) {
@@ -39,7 +39,7 @@ export default function InlineMileageMap({
   const [currentFromCoords, setCurrentFromCoords] = useState(fromCoords);
   const [currentToCoords, setCurrentToCoords] = useState(toCoords);
   const [roundTrip, setRoundTrip] = useState(isRoundTrip);
-  const [rate, setRate] = useState(ratePerKm || 6.0);
+  const [rate, setRate] = useState(ratePerKm || 5.0);
 
   // Intermediate stops (Via points / detours)
   // Array of { id: string, text: string, coords: [lng, lat] | null }
@@ -164,7 +164,7 @@ export default function InlineMileageMap({
         const singleDist = parseFloat(chosenRoute.distanceKm);
         const multiplier = isRound ? 2 : 1;
         const totalKm = (singleDist * multiplier).toFixed(2);
-        const currentRate = rateRef.current || 6.0;
+        const currentRate = rateRef.current || 5.0;
         const totalAmt = (parseFloat(totalKm) * currentRate).toFixed(2);
 
         setCalculatedDistance(totalKm);
@@ -225,7 +225,7 @@ export default function InlineMileageMap({
     const singleDist = parseFloat(chosenRoute.distanceKm);
     const multiplier = roundTripRef.current ? 2 : 1;
     const totalKm = (singleDist * multiplier).toFixed(2);
-    const currentRate = rateRef.current || 6.0;
+    const currentRate = rateRef.current || 5.0;
     const totalAmt = (parseFloat(totalKm) * currentRate).toFixed(2);
 
     setCalculatedDistance(totalKm);

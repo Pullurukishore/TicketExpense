@@ -24,12 +24,21 @@ import {
   Loader2
 } from 'lucide-react';
 import { apiClient } from '@/lib/api/api-client';
+import { expenseService } from '@/services/expense.service';
 import { StatusChangeDialog, TicketStatusType } from '@/components/tickets/StatusChangeDialog';
 import { UserRole } from '@/types/user.types';
 import EnhancedLocationCapture from './EnhancedLocationCapture';
 import { LocationData } from '@/hooks/useEnhancedLocation';
 import PhotoCapture, { CapturedPhoto } from '@/components/photo/PhotoCapture';
 import ReportUpload from './ReportUpload';
+import {
+  InlineStatusExpenseFields,
+  InlineExpenseDraftState,
+  createInitialInlineExpenseDraft,
+  validateInlineExpenseDraft,
+  submitInlineExpenseDraft,
+} from '@/components/expenses/InlineStatusExpenseFields';
+import WorkExpenseLinker, { WorkExpenseContext, ACTIVITY_TYPE_TO_PURPOSE_MAP } from '@/components/expenses/WorkExpenseLinker';
 
 // Map TicketStatus to StageType (from Prisma schema)
 const TICKET_STATUS_TO_STAGE_TYPE: Record<string, string> = {
@@ -175,12 +184,29 @@ interface Activity {
   latitude?: number;
   longitude?: number;
   metadata?: any;
+  activityScheduleId?: number;
+  activitySchedule?: {
+    id: number;
+    zone?: { id: number; name: string };
+  };
+  expenseClaims?: any[];
   ticketId?: number;
   ticket?: {
     id: number;
+    ticketNumber?: number;
+    poNumber?: string;
     title: string;
     status: string;
     priority: string;
+    customer?: {
+      id?: number;
+      companyName?: string;
+      address?: string;
+    };
+    asset?: {
+      id?: number;
+      serialNo?: string;
+    };
   };
   ActivityStage?: ActivityStage[];
 }
@@ -205,10 +231,13 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
   const [selectedActivity, setSelectedActivity] = useState<Activity | null>(null);
   const [showStatusDialog, setShowStatusDialog] = useState(false);
   const [showStageDialog, setShowStageDialog] = useState(false);
-  const [showStageConfirmDialog, setShowStageConfirmDialog] = useState(false);
   const [selectedStage, setSelectedStage] = useState<string>('');
   const [stageNotes, setStageNotes] = useState<string>('');
   const [isUpdatingStage, setIsUpdatingStage] = useState(false);
+  const [stageExpenseDraft, setStageExpenseDraft] = useState<InlineExpenseDraftState>(() =>
+    createInitialInlineExpenseDraft({}, false)
+  );
+  const [linkerActivityContext, setLinkerActivityContext] = useState<WorkExpenseContext | null>(null);
   const [enhancedStageLocation, setEnhancedStageLocation] = useState<LocationData | null>(null);
   // Legacy location state (keeping for compatibility)
   const [stageLocation, setStageLocation] = useState<{lat: number, lng: number, address?: string} | null>(null);
@@ -343,17 +372,6 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
       return;
     }
 
-    // Show confirmation dialog before updating
-    setShowStageConfirmDialog(true);
-  };
-
-  const confirmStageUpdate = async () => {
-    if (!selectedActivity || !selectedStage) {
-      return;
-    }
-
-    setShowStageConfirmDialog(false);
-
     // Check if location is required but not captured (using enhanced location)
     if (requiresLocation(selectedStage) && !enhancedStageLocation) {
       toast({
@@ -374,8 +392,24 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
       return;
     }
 
-    // Report upload is now optional - activities can be completed directly
-    // without requiring a file upload
+    const targetActivity = selectedActivity;
+    const targetStage = selectedStage;
+    const capturedLocSnapshot = enhancedStageLocation;
+    const isFieldStageExpenseEligible =
+      ['TRAVELING', 'ARRIVED', 'WORK_IN_PROGRESS', 'EXECUTION', 'COMPLETED'].includes(targetStage) &&
+      !['WORK_FROM_HOME', 'BREAK'].includes(targetActivity.activityType);
+
+    if (isFieldStageExpenseEligible) {
+      const expenseErr = validateInlineExpenseDraft(stageExpenseDraft);
+      if (expenseErr) {
+        toast({
+          title: "Expense Details Needed",
+          description: expenseErr,
+          variant: "destructive",
+        });
+        return;
+      }
+    }
 
     try {
       setIsUpdatingStage(true);
@@ -384,15 +418,15 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
 
       // Create stage data with enhanced location and photos if available
       const stageData = {
-        stage: selectedStage,
+        stage: targetStage,
         notes: stageNotes || undefined,
         startTime,
-        ...(enhancedStageLocation && {
-          latitude: enhancedStageLocation.latitude,
-          longitude: enhancedStageLocation.longitude,
-          location: enhancedStageLocation.address || `${enhancedStageLocation.latitude}, ${enhancedStageLocation.longitude}`,
-          accuracy: enhancedStageLocation.accuracy,
-          locationSource: enhancedStageLocation.source
+        ...(capturedLocSnapshot && {
+          latitude: capturedLocSnapshot.latitude,
+          longitude: capturedLocSnapshot.longitude,
+          location: capturedLocSnapshot.address || `${capturedLocSnapshot.latitude}, ${capturedLocSnapshot.longitude}`,
+          accuracy: capturedLocSnapshot.accuracy,
+          locationSource: capturedLocSnapshot.source
         }),
         ...(capturedPhotos.length > 0 && {
           photos: capturedPhotos.map(photo => ({
@@ -405,8 +439,45 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
       };
 
       // Create new stage - backend will automatically end any existing active stage
-      const createResponse = await apiClient.post(`/activities/${selectedActivity.id}/stages`, stageData);
-      console.log('Successfully created new stage:', createResponse.data?.id);
+      await apiClient.post(`/activities/${targetActivity.id}/stages`, stageData);
+
+      if (isFieldStageExpenseEligible && (targetStage === 'COMPLETED' || stageExpenseDraft.mode === 'ADD_NOW')) {
+        try {
+          const { createdClaim } = await submitInlineExpenseDraft({
+            draft: stageExpenseDraft,
+            context: {
+              activityLogId: targetActivity.id,
+              activityScheduleId: targetActivity.activityScheduleId,
+              activityType: targetActivity.activityType,
+              activityTitle: targetActivity.title,
+              ticketId: targetActivity.ticketId,
+              ticketNo: targetActivity.ticket ? String(targetActivity.ticket.ticketNumber || targetActivity.ticket.id) : undefined,
+              customerId: targetActivity.ticket?.customer?.id,
+              customerName: targetActivity.ticket?.customer?.companyName,
+              assetId: targetActivity.ticket?.asset?.id,
+              machineNo: targetActivity.ticket?.asset?.serialNo,
+              poSoNo: targetActivity.ticket?.poNumber,
+              location: targetActivity.location || capturedLocSnapshot?.address,
+              toLocation: targetActivity.location || capturedLocSnapshot?.address,
+              purpose: ACTIVITY_TYPE_TO_PURPOSE_MAP[targetActivity.activityType] || 'Other',
+              date: new Date().toISOString().split('T')[0],
+            },
+            fallbackLocation: capturedLocSnapshot?.address || targetActivity.location,
+          });
+          if (createdClaim) {
+            toast({
+              title: "Stage & Expense Saved",
+              description: `Expense ${createdClaim.claimNumber} linked to this activity.`,
+            });
+          }
+        } catch (expErr: any) {
+          toast({
+            title: "Stage Updated (Expense Save Failed)",
+            description: expErr?.response?.data?.error || "Stage saved, but expense could not be linked.",
+            variant: "destructive",
+          });
+        }
+      }
 
       // Close dialog and reset state
       setShowStageDialog(false);
@@ -416,19 +487,15 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
       setStageLocation(null);
       setEnhancedStageLocation(null);
       setCapturedPhotos([]);
-
-      // Delay to ensure backend processes the changes
-      await new Promise(resolve => setTimeout(resolve, 800));
+      setStageExpenseDraft(createInitialInlineExpenseDraft({}, false));
 
       // Refresh data - ensure it completes
       try {
         if (onActivityChange) {
           await onActivityChange();
-          console.log('Activity change callback completed');
         }
       } catch (refreshError) {
         console.error('Error refreshing activities:', refreshError);
-        // Still show success toast even if refresh fails
       }
     } catch (error: any) {
       console.error('Error updating activity stage:', error);
@@ -527,23 +594,14 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
       };
 
       // Update ticket status using the same endpoint as admin/zone users
-      const response = await apiClient.patch(`/tickets/${selectedActivity.ticketId}/status`, requestData);
-
-      // Close dialog and refresh data
-      setShowStatusDialog(false);
-      setSelectedActivity(null);
-
-      // Refresh data - call parent callback immediately for UI responsiveness
-      if (onActivityChange) {
-        onActivityChange();
-      }
-
+      await apiClient.patch(`/tickets/${selectedActivity.ticketId}/status`, requestData);
     } catch (error) {
       toast({
         title: "Error",
         description: "Failed to update ticket status. Please try again.",
         variant: "destructive",
       });
+      throw error;
     }
   };
 
@@ -662,6 +720,28 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
                         size="sm"
                         onClick={() => {
                           setSelectedActivity(activity);
+                          setStageExpenseDraft(
+                            createInitialInlineExpenseDraft(
+                              {
+                                activityLogId: activity.id,
+                                activityScheduleId: activity.activityScheduleId,
+                                activityType: activity.activityType,
+                                activityTitle: activity.title,
+                                ticketId: activity.ticketId,
+                                ticketNo: activity.ticket ? String(activity.ticket.ticketNumber || activity.ticket.id) : undefined,
+                                customerId: activity.ticket?.customer?.id,
+                                customerName: activity.ticket?.customer?.companyName,
+                                assetId: activity.ticket?.asset?.id,
+                                machineNo: activity.ticket?.asset?.serialNo,
+                                poSoNo: activity.ticket?.poNumber,
+                                zone: activity.activitySchedule?.zone?.name,
+                                location: activity.location || activity.ticket?.customer?.address,
+                                toLocation: activity.location || activity.ticket?.customer?.address,
+                                purpose: ACTIVITY_TYPE_TO_PURPOSE_MAP[activity.activityType] || 'Other',
+                              },
+                              false
+                            )
+                          );
                           setShowStageDialog(true);
                         }}
                         disabled={isUpdatingStage}
@@ -691,10 +771,24 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
         isOpen={showStatusDialog}
         currentStatus={selectedActivity?.ticket?.status as TicketStatusType || 'IN_PROGRESS'}
         ticketId={selectedActivity?.ticketId}
+        activityLogId={selectedActivity?.id}
+        activityScheduleId={selectedActivity?.activityScheduleId}
         userRole={UserRole.SERVICE_PERSON}
+        ticketSummary={selectedActivity?.ticket ? {
+          ticketNumber: selectedActivity.ticket.ticketNumber,
+          customerId: selectedActivity.ticket.customer?.id,
+          customerName: selectedActivity.ticket.customer?.companyName,
+          assetId: selectedActivity.ticket.asset?.id,
+          machineNo: selectedActivity.ticket.asset?.serialNo,
+          poSoNo: selectedActivity.ticket.poNumber,
+          zone: selectedActivity.activitySchedule?.zone?.name,
+          location: selectedActivity.location || selectedActivity.ticket.customer?.address,
+          linkedExpensesCount: selectedActivity.expenseClaims?.length || 0,
+        } : undefined}
         onClose={() => {
           setShowStatusDialog(false);
           setSelectedActivity(null);
+          onActivityChange?.();
         }}
         onStatusChange={handleStatusChange}
       />
@@ -733,7 +827,21 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
               <label className="text-sm font-semibold text-[#546A7A]">
                 Select Next Stage <span className="text-[#E17F70]">*</span>
               </label>
-              <Select value={selectedStage} onValueChange={setSelectedStage}>
+              <Select
+                value={selectedStage}
+                onValueChange={(nextStage) => {
+                  setSelectedStage(nextStage);
+                  setStageExpenseDraft((prev) => ({
+                    ...prev,
+                    mode:
+                      prev.mode === 'ADD_NOW'
+                        ? 'ADD_NOW'
+                        : nextStage === 'COMPLETED'
+                          ? 'NO_EXPENSE'
+                          : 'SKIP',
+                  }));
+                }}
+              >
                 <SelectTrigger className="h-12 bg-white border border-[#92A2A5] rounded-lg hover:border-[#6F8A9D] focus:border-[#6F8A9D] focus:ring-2 focus:ring-purple-100 transition-colors">
                   <SelectValue placeholder="Choose stage..." />
                 </SelectTrigger>
@@ -807,6 +915,37 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
                 </div>
               </div>
             )}
+            {/* Inline Expense Fields during Stage Update for non-WFH activity */}
+            {selectedStage &&
+              ['TRAVELING', 'ARRIVED', 'WORK_IN_PROGRESS', 'EXECUTION', 'COMPLETED'].includes(selectedStage) &&
+              selectedActivity &&
+              !['WORK_FROM_HOME', 'BREAK'].includes(selectedActivity.activityType) && (
+                <InlineStatusExpenseFields
+                  value={stageExpenseDraft}
+                  onChange={setStageExpenseDraft}
+                  context={{
+                    activityLogId: selectedActivity.id,
+                    activityScheduleId: selectedActivity.activityScheduleId,
+                    activityType: selectedActivity.activityType,
+                    activityTitle: selectedActivity.title,
+                    ticketId: selectedActivity.ticketId,
+                    ticketNo: selectedActivity.ticket
+                      ? String(selectedActivity.ticket.ticketNumber || selectedActivity.ticket.id)
+                      : undefined,
+                    customerId: selectedActivity.ticket?.customer?.id,
+                    customerName: selectedActivity.ticket?.customer?.companyName,
+                    assetId: selectedActivity.ticket?.asset?.id,
+                    machineNo: selectedActivity.ticket?.asset?.serialNo,
+                    poSoNo: selectedActivity.ticket?.poNumber,
+                    location: selectedActivity.location || enhancedStageLocation?.address,
+                    toLocation: selectedActivity.location || enhancedStageLocation?.address,
+                    purpose: ACTIVITY_TYPE_TO_PURPOSE_MAP[selectedActivity.activityType] || 'Other',
+                  }}
+                  isCompletionStatus={selectedStage === 'COMPLETED'}
+                  capturedLocation={enhancedStageLocation}
+                  disabled={isUpdatingStage}
+                />
+              )}
           </div>
 
           {/* Action Buttons */}
@@ -889,48 +1028,21 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
         </DialogContent>
       </Dialog>
 
-      {/* Stage Confirmation Dialog */}
-      <Dialog open={showStageConfirmDialog} onOpenChange={setShowStageConfirmDialog}>
-        <DialogContent className="sm:max-w-[400px] mx-3">
-          <DialogHeader>
-            <DialogTitle className="text-lg">Confirm Stage Change</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div>
-              <p className="text-sm text-[#5D6E73]">
-                Are you sure you want to move to <span className="font-semibold">"{STAGE_DEFINITIONS[selectedStage]?.label || selectedStage}"</span> stage?
-              </p>
-              <p className="text-sm text-[#5D6E73] mt-2">
-                This will change the stage for this activity.
-              </p>
-            </div>
-            <div className="flex gap-3">
-              <Button
-                variant="outline"
-                onClick={() => setShowStageConfirmDialog(false)}
-                disabled={isUpdatingStage}
-                className="flex-1 h-10"
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={confirmStageUpdate}
-                disabled={isUpdatingStage}
-                className="flex-1 h-10 bg-[#6F8A9D] hover:bg-[#546A7A]"
-              >
-                {isUpdatingStage ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Processing...
-                  </>
-                ) : (
-                  'OK'
-                )}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* Unified Work Expense Linker when completing an activity */}
+      {linkerActivityContext && (
+        <WorkExpenseLinker
+          isOpen={Boolean(linkerActivityContext)}
+          onClose={() => {
+            setLinkerActivityContext(null);
+            onActivityChange?.();
+          }}
+          context={linkerActivityContext}
+          onSuccess={() => {
+            setLinkerActivityContext(null);
+            onActivityChange?.();
+          }}
+        />
+      )}
     </div>
   );
 }

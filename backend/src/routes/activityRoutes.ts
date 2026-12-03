@@ -23,6 +23,7 @@ router.post('/', requireRole(['SERVICE_PERSON']), async (req: Request, res: Resp
       locationSource,
       ticketId,
       activityScheduleId,
+      acceptSchedule,
       startTime,
     } = req.body;
 
@@ -66,9 +67,10 @@ router.post('/', requireRole(['SERVICE_PERSON']), async (req: Request, res: Resp
 
     // If activityScheduleId is provided, verify it belongs to the service person
     let scheduleTicketId: number | undefined = undefined;
-    if (activityScheduleId) {
+    const parsedScheduleId = activityScheduleId ? parseInt(activityScheduleId) : undefined;
+    if (parsedScheduleId) {
       const schedule = await prisma.activitySchedule.findUnique({
-        where: { id: activityScheduleId },
+        where: { id: parsedScheduleId },
       });
 
       if (!schedule) {
@@ -85,8 +87,14 @@ router.post('/', requireRole(['SERVICE_PERSON']), async (req: Request, res: Resp
         });
       }
 
-      // For TICKET_WORK activities, get the ticket ID from the schedule
-      if (activityType === 'TICKET_WORK' && schedule.ticketId) {
+      if (acceptSchedule && schedule.status === 'PENDING') {
+        await prisma.activitySchedule.update({
+          where: { id: schedule.id },
+          data: { status: 'ACCEPTED', acceptedAt: new Date() },
+        });
+      }
+
+      if (schedule.ticketId) {
         scheduleTicketId = schedule.ticketId;
       }
     }
@@ -105,17 +113,19 @@ router.post('/', requireRole(['SERVICE_PERSON']), async (req: Request, res: Resp
         longitude: longitude ? parseFloat(longitude) : undefined,
         location: finalLocation,
         ticketId: scheduleTicketId || (ticketId ? parseInt(ticketId) : undefined),
+        activityScheduleId: parsedScheduleId,
         startTime: startTime ? new Date(startTime) : new Date(),
         metadata: {
           accuracy,
           locationSource,
-          activityScheduleId: activityScheduleId ? parseInt(activityScheduleId) : undefined,
+          activityScheduleId: parsedScheduleId,
         },
       },
       include: {
         ticket: {
           select: {
             id: true,
+            ticketNumber: true,
             title: true,
             status: true,
           },
@@ -188,11 +198,41 @@ router.get('/', requireRole(['SERVICE_PERSON']), async (req: Request, res: Respo
         ticket: includeTicket === 'true' ? {
           select: {
             id: true,
+            ticketNumber: true,
             title: true,
             status: true,
             priority: true,
+            poNumber: true,
+            expenseResolutionStatus: true,
+            customer: {
+              select: { id: true, companyName: true, address: true },
+            },
+            asset: {
+              select: { id: true, serialNo: true, model: true, location: true },
+            },
           }
         } : false,
+        activitySchedule: {
+          select: {
+            id: true,
+            activityType: true,
+            description: true,
+            scheduledDate: true,
+            location: true,
+            zone: { select: { id: true, name: true } },
+            customer: { select: { id: true, companyName: true, address: true } },
+          },
+        },
+        expenseClaims: {
+          select: {
+            id: true,
+            claimNumber: true,
+            totalAmount: true,
+            status: true,
+            claimDate: true,
+          },
+          orderBy: { createdAt: 'desc' },
+        },
         ActivityStage: includeStages === 'true' ? true : false,
       },
       orderBy: {
@@ -401,7 +441,13 @@ router.post('/:activityId/stages', requireRole(['SERVICE_PERSON']), async (req: 
         },
       });
 
-
+      const linkedScheduleId = activity.activityScheduleId || (activity.metadata as any)?.activityScheduleId;
+      if (linkedScheduleId) {
+        await prisma.activitySchedule.updateMany({
+          where: { id: Number(linkedScheduleId), status: 'ACCEPTED' },
+          data: { status: 'COMPLETED', completedAt: new Date() },
+        });
+      }
     }
 
     res.status(201).json({
@@ -465,7 +511,7 @@ router.put('/:activityId/stages/:stageId', requireRole(['SERVICE_PERSON']), asyn
     // Check if the activity belongs to the user
     const activity = await prisma.dailyActivityLog.findUnique({
       where: { id: parseInt(activityId) },
-      select: { userId: true },
+      select: { userId: true, activityScheduleId: true, metadata: true },
     });
 
     if (!activity || activity.userId !== user.id) {
@@ -508,13 +554,20 @@ router.put('/:activityId/stages/:stageId', requireRole(['SERVICE_PERSON']), asyn
 
     // If no more active stages, end the activity itself
     if (remainingActiveStages.length === 0) {
-
       await prisma.dailyActivityLog.update({
         where: { id: parseInt(activityId) },
         data: {
           endTime: new Date(),
         },
       });
+
+      const linkedScheduleId = activity.activityScheduleId || (activity.metadata as any)?.activityScheduleId;
+      if (linkedScheduleId) {
+        await prisma.activitySchedule.updateMany({
+          where: { id: Number(linkedScheduleId), status: 'ACCEPTED' },
+          data: { status: 'COMPLETED', completedAt: new Date() },
+        });
+      }
     }
 
     res.json({
@@ -599,6 +652,14 @@ router.put('/:activityId/complete', requireRole(['SERVICE_PERSON']), async (req:
       },
     });
 
+    const linkedScheduleId = activity.activityScheduleId || (activity.metadata as any)?.activityScheduleId;
+    if (linkedScheduleId) {
+      await prisma.activitySchedule.updateMany({
+        where: { id: Number(linkedScheduleId), status: 'ACCEPTED' },
+        data: { status: 'COMPLETED', completedAt: new Date() },
+      });
+    }
+
     res.json({
       success: true,
       message: 'Activity ended successfully',
@@ -610,6 +671,43 @@ router.put('/:activityId/complete', requireRole(['SERVICE_PERSON']), async (req:
       success: false,
       message: error.message || 'Failed to end activity',
     });
+  }
+});
+
+// Set expense resolution status on a DailyActivityLog (NO_EXPENSE | REMIND_LATER | CLAIMED | UNRESOLVED)
+router.post('/:activityId/expense-resolution', requireRole(['SERVICE_PERSON', 'ADMIN', 'ZONE_MANAGER', 'ZONE_USER']), async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+    const activityId = parseInt(req.params.activityId);
+    const { status } = req.body;
+
+    if (!['UNRESOLVED', 'NO_EXPENSE', 'CLAIMED', 'REMIND_LATER'].includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid expense resolution status' });
+    }
+
+    const activity = await prisma.dailyActivityLog.findUnique({ where: { id: activityId } });
+    if (!activity) {
+      return res.status(404).json({ success: false, message: 'Activity not found' });
+    }
+    if (user.role === 'SERVICE_PERSON' && activity.userId !== user.id) {
+      return res.status(403).json({ success: false, message: 'Forbidden' });
+    }
+
+    const updated = await prisma.dailyActivityLog.update({
+      where: { id: activityId },
+      data: { expenseResolutionStatus: status },
+    });
+
+    if (activity.ticketId && status !== 'UNRESOLVED') {
+      await prisma.ticket.update({
+        where: { id: activity.ticketId },
+        data: { expenseResolutionStatus: status },
+      }).catch(() => null);
+    }
+
+    res.json({ success: true, data: updated });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || 'Failed to update activity expense resolution' });
   }
 });
 
