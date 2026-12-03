@@ -12,7 +12,6 @@ import {
   MessageSquare, 
   Activity,
   MapPin,
-  CheckCircle,
   UserPlus,
   Wrench,
   Pencil,
@@ -27,7 +26,6 @@ import {
   Hash,
   Sparkles,
   Shield,
-  History,
   ChevronRight,
   AlertCircle,
   Zap
@@ -752,82 +750,6 @@ export default function TicketDetailPage() {
                   />
                 ) : (
                   <TicketComments ticketId={ticket.id} />
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Status History Card - Premium Design */}
-          <Card className="border-0 shadow-xl bg-white overflow-hidden hover:shadow-2xl transition-all duration-300">
-            <CardHeader className="bg-gradient-to-br from-[#6F8A9D] via-[#6F8A9D] to-[#E17F70] text-white p-5 border-0">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-white/20 backdrop-blur-sm rounded-xl ring-2 ring-white/30">
-                    <History className="h-5 w-5" />
-                  </div>
-                  <CardTitle className="text-lg font-bold">Status History</CardTitle>
-                </div>
-                <Badge className="bg-white/20 text-white border-white/30 backdrop-blur-sm">
-                  {ticket.statusHistory?.length || 0} updates
-                </Badge>
-              </div>
-            </CardHeader>
-            <CardContent className="p-5">
-              <div className="space-y-4">
-                {ticket.statusHistory?.length ? (
-                  <div className="relative">
-                    {/* Timeline line */}
-                    <div className="absolute left-[19px] top-6 bottom-2 w-0.5 bg-gradient-to-b from-purple-200 via-purple-100 to-transparent" />
-                    
-                    <div className="space-y-4">
-                      {ticket.statusHistory.map((history, index) => (
-                        <div key={history.id} className="relative pl-12">
-                          {/* Timeline dot */}
-                          <div className={`absolute left-0 top-1 h-10 w-10 rounded-xl flex items-center justify-center shadow-lg ${
-                            index === 0 
-                              ? 'bg-gradient-to-br from-green-400 to-[#82A094] text-white ring-4 ring-green-100' 
-                              : 'bg-white border-2 border-[#6F8A9D]'
-                          }`}>
-                            {index === 0 ? (
-                              <CheckCircle className="h-5 w-5" />
-                            ) : (
-                              <div className="h-2.5 w-2.5 rounded-full bg-[#6F8A9D]" />
-                            )}
-                          </div>
-                          
-                          <div className="p-4 rounded-xl bg-gradient-to-r from-[#AEBFC3]/10 to-[#96AEC2]/10/30 border border-purple-50 hover:shadow-md transition-all duration-200">
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2 flex-wrap mb-2">
-                                  <StatusBadge status={history.status} />
-                                  <span className="text-[#757777] text-xs">•</span>
-                                  <span className="text-sm text-[#5D6E73] font-medium">
-                                    by {history.changedBy?.name || history.changedBy?.email?.split('@')[0] || 'Unknown'}
-                                  </span>
-                                </div>
-                                {history.notes && (
-                                  <p className="text-sm text-[#757777] line-clamp-2">
-                                    {history.notes.split('\n\n')[0]}
-                                  </p>
-                                )}
-                              </div>
-                              <span className="text-xs text-[#979796] whitespace-nowrap bg-white px-2 py-1 rounded-lg shadow-sm">
-                                {format(new Date(history.changedAt), 'MMM d, h:mm a')}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                      </div>
-                    </div>
-                  ) : (
-                  <div className="text-center py-8">
-                    <div className="h-16 w-16 rounded-full bg-[#6F8A9D]/10 flex items-center justify-center mx-auto mb-4">
-                      <History className="h-8 w-8 text-[#6F8A9D]" />
-                    </div>
-                    <p className="text-[#757777] font-medium">No status history available</p>
-                    <p className="text-[#979796] text-sm mt-1">Status changes will appear here</p>
-                  </div>
                 )}
               </div>
             </CardContent>
