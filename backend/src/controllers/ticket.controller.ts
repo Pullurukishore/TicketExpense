@@ -69,7 +69,7 @@ async function syncTicketStatusToActivityAndSchedule(
 ) {
   const now = new Date();
   const mappedStage = STATUS_TO_STAGE_TYPE[status];
-  const targetUserId = ticket.assignedToId || user.id;
+  const targetUserId = user.role === 'SERVICE_PERSON' ? user.id : (ticket.assignedToId || user.id);
 
   // Auto-complete linked ACCEPTED ActivitySchedule on final resolution/completion
   if (['ONSITE_VISIT_RESOLVED', 'ONSITE_VISIT_COMPLETED', 'RESOLVED', 'CLOSED_PENDING', 'CLOSED'].includes(status)) {
@@ -110,7 +110,7 @@ async function syncTicketStatusToActivityAndSchedule(
         where: {
           ticketId: ticket.id,
           servicePersonId: user.id,
-          status: 'ACCEPTED',
+          status: { in: ['ACCEPTED', 'COMPLETED'] },
         },
         orderBy: { scheduledDate: 'desc' },
       });
@@ -179,6 +179,32 @@ async function syncTicketStatusToActivityAndSchedule(
       data: {
         endTime: now,
         duration: durationMins,
+      },
+    });
+    // Close any remaining open stages/logs for this ticket & user (e.g. legacy mismatched logs)
+    await tx.activityStage.updateMany({
+      where: {
+        activity: {
+          ticketId: ticket.id,
+          userId: targetUserId,
+          activityType: 'TICKET_WORK',
+        },
+        endTime: null,
+      },
+      data: {
+        endTime: now,
+        updatedAt: now,
+      },
+    });
+    await tx.dailyActivityLog.updateMany({
+      where: {
+        ticketId: ticket.id,
+        userId: targetUserId,
+        activityType: 'TICKET_WORK',
+        endTime: null,
+      },
+      data: {
+        endTime: now,
       },
     });
   }
@@ -501,13 +527,13 @@ async function checkTicketAccess(user: any, ticketId: number) {
       return { allowed: true };
     }
 
-    // Check if service person has an accepted activity schedule for this ticket
+    // Check if service person has an accepted or completed activity schedule for this ticket
     try {
       const hasActivitySchedule = await prisma.activitySchedule.findFirst({
         where: {
           ticketId: ticketId,
           servicePersonId: user.id,
-          status: 'ACCEPTED'
+          status: { in: ['ACCEPTED', 'COMPLETED'] }
         }
       });
       if (hasActivitySchedule) {
@@ -704,13 +730,22 @@ export const getTickets = async (req: TicketRequest, res: Response) => {
         // They must be the assignedTo user
         where.assignedToId = user.id;
       } else if (user.role === UserRoleEnum.SERVICE_PERSON) {
-        // Service persons can see tickets assigned to them OR created by them
+        // Service persons can see tickets assigned to them, sub-owned, created/owned, or linked to their schedules
         if (!where.AND) where.AND = [];
         where.AND.push({
           OR: [
             { assignedToId: user.id },
+            { subOwnerId: user.id },
             { createdById: user.id },
-            { ownerId: user.id }
+            { ownerId: user.id },
+            {
+              scheduledActivities: {
+                some: {
+                  servicePersonId: user.id,
+                  status: { in: ['ACCEPTED', 'COMPLETED'] }
+                }
+              }
+            }
           ]
         });
       } else if (user.role === UserRoleEnum.EXTERNAL_USER) {
@@ -779,7 +814,7 @@ export const getTickets = async (req: TicketRequest, res: Response) => {
         ];
       }
     }
-    
+
     if (zoneId) where.zoneId = Number(zoneId);
     if (customerId) where.customerId = Number(customerId);
     if (assignedToId) where.assignedToId = Number(assignedToId);
@@ -792,7 +827,7 @@ export const getTickets = async (req: TicketRequest, res: Response) => {
     if (status) where.status = { in: (status as string).split(',') };
     if (priority) where.priority = priority;
     if (liveOnly === 'true') where.isLiveTrackingActive = true;
-    
+
     if (search) {
       if (!where.AND) where.AND = [];
       where.AND.push({
@@ -885,11 +920,11 @@ export const getTickets = async (req: TicketRequest, res: Response) => {
       prisma.ticket.count({ where }),
       // Global counts for the current scope/view
       prisma.ticket.count({ where: { ...baseWhereForStats, status: 'OPEN' } }),
-      prisma.ticket.count({ 
-        where: { 
-          ...baseWhereForStats, 
-          status: { in: ['ASSIGNED', 'IN_PROGRESS', 'ONSITE_VISIT_PLANNED', 'ONSITE_VISIT', 'ONSITE_VISIT_STARTED', 'ONSITE_VISIT_REACHED', 'ONSITE_VISIT_IN_PROGRESS', 'ONSITE_VISIT_PENDING', 'ONSITE_VISIT_RESOLVED', 'ONSITE_VISIT_COMPLETED'] } 
-        } 
+      prisma.ticket.count({
+        where: {
+          ...baseWhereForStats,
+          status: { in: ['ASSIGNED', 'IN_PROGRESS', 'ONSITE_VISIT_PLANNED', 'ONSITE_VISIT', 'ONSITE_VISIT_STARTED', 'ONSITE_VISIT_REACHED', 'ONSITE_VISIT_IN_PROGRESS', 'ONSITE_VISIT_PENDING', 'ONSITE_VISIT_RESOLVED', 'ONSITE_VISIT_COMPLETED'] }
+        }
       }),
       prisma.ticket.count({ where: { ...baseWhereForStats, status: { in: ['CLOSED', 'CLOSED_PENDING'] } } }),
       prisma.ticket.count({ where: { ...baseWhereForStats, priority: 'CRITICAL' } })
@@ -2625,7 +2660,7 @@ export const getTicketActivity = async (req: TicketRequest, res: Response) => {
         return (
           current.type === existing.type &&
           String(current.description || '').trim().toLowerCase() ===
-            String(existing.description || '').trim().toLowerCase()
+          String(existing.description || '').trim().toLowerCase()
         );
       });
 
@@ -4037,8 +4072,8 @@ export const updateLiveLocation = async (req: Request, res: Response) => {
         currentTicket.status === 'ONSITE_VISIT_STARTED'
           ? OnsiteVisitEvent.STARTED
           : currentTicket.status === 'ONSITE_VISIT_REACHED'
-          ? OnsiteVisitEvent.REACHED
-          : OnsiteVisitEvent.WORK_STARTED;
+            ? OnsiteVisitEvent.REACHED
+            : OnsiteVisitEvent.WORK_STARTED;
 
       await prisma.onsiteVisitLog.create({
         data: {
