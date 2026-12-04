@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/lib/api/api-client';
 import { useLiveTicketTracking } from '@/hooks/useLiveTicketTracking';
-import WorkExpenseLinker, { WorkExpenseContext } from '@/components/expenses/WorkExpenseLinker';
 import { toast } from 'sonner';
 import dynamic from 'next/dynamic';
 
@@ -61,7 +60,6 @@ import {
   Briefcase,
   Bell,
   Navigation,
-  Receipt,
   MapPin,
   ExternalLink,
   PauseCircle,
@@ -96,8 +94,6 @@ interface Activity {
   location?: string;
   ticketId?: number;
   activityScheduleId?: number;
-  expenseResolutionStatus?: string;
-  expenseClaims?: Array<{ id: number; claimNumber?: string; totalAmount?: number; status?: string }>;
   ticket?: {
     id: number;
     ticketNumber?: number;
@@ -118,7 +114,6 @@ interface Ticket {
   priority: string;
   isLiveTrackingActive?: boolean;
   liveLocationUpdatedAt?: string;
-  expenseResolutionStatus?: string;
   zone?: {
     id: number;
     name: string;
@@ -133,9 +128,6 @@ interface Ticket {
     serialNo: string;
     model: string;
     location?: string;
-  };
-  _count?: {
-    expenseClaims?: number;
   };
   createdAt: string;
   dueDate?: string;
@@ -182,7 +174,6 @@ export default function ServicePersonDashboardClientFixed({ initialLocation, ini
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [showStatusDialog, setShowStatusDialog] = useState(false);
   const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [linkerContext, setLinkerContext] = useState<WorkExpenseContext | null>(null);
 
   // Expanded sections state
   const [expandedSections, setExpandedSections] = useState({
@@ -661,7 +652,7 @@ export default function ServicePersonDashboardClientFixed({ initialLocation, ini
                       {tickets.length}
                     </span>
                   </div>
-                  <p className="text-xs sm:text-sm text-[#5D6E73]">Update onsite status, share live GPS & attach ticket expenses</p>
+                  <p className="text-xs sm:text-sm text-[#5D6E73]">Update onsite status and share live GPS location</p>
                 </div>
               </div>
               <button
@@ -681,7 +672,6 @@ export default function ServicePersonDashboardClientFixed({ initialLocation, ini
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {tickets.slice(0, 6).map((ticket) => {
-                    const expenseCount = ticket._count?.expenseClaims || 0;
                     return (
                       <div
                         key={ticket.id}
@@ -727,28 +717,6 @@ export default function ServicePersonDashboardClientFixed({ initialLocation, ini
                             className="px-3 py-1.5 rounded-lg bg-[#546A7A] hover:bg-[#4F6A64] text-white text-xs font-semibold transition-colors"
                           >
                             Update Status
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setLinkerContext({
-                                ticketId: ticket.id,
-                                ticketNo: String(ticket.ticketNumber || ticket.id),
-                                customerId: ticket.customer?.id,
-                                customerName: ticket.customer?.companyName,
-                                assetId: ticket.asset?.id,
-                                machineNo: ticket.asset?.serialNo,
-                                poSoNo: ticket.poNumber,
-                                zone: ticket.zone?.name,
-                                location: ticket.customer?.address || ticket.asset?.location,
-                                toLocation: ticket.customer?.address || ticket.asset?.location,
-                                purpose: 'Breakdown Maintenance',
-                              })
-                            }
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 transition-colors"
-                          >
-                            <Receipt className="w-3.5 h-3.5" />
-                            {expenseCount > 0 ? `Expenses (${expenseCount})` : 'Add Expense'}
                           </button>
                           <button
                             type="button"
@@ -873,7 +841,6 @@ export default function ServicePersonDashboardClientFixed({ initialLocation, ini
           ticketNumber: selectedTicket.ticketNumber,
           poNumber: selectedTicket.poNumber,
           zone: selectedTicket.zone,
-          expenseResolutionStatus: selectedTicket.expenseResolutionStatus,
           title: selectedTicket.title,
           status: selectedTicket.status,
           priority: selectedTicket.priority,
@@ -894,19 +861,6 @@ export default function ServicePersonDashboardClientFixed({ initialLocation, ini
         onStatusUpdate={handleStatusUpdate}
         accuracyThreshold={50}
       />
-
-      {/* Unified Work Expense Linker */}
-      {linkerContext && (
-        <WorkExpenseLinker
-          isOpen={Boolean(linkerContext)}
-          onClose={() => setLinkerContext(null)}
-          context={linkerContext}
-          onSuccess={() => {
-            setLinkerContext(null);
-            fetchDashboardData();
-          }}
-        />
-      )}
 
       {/* Custom animations */}
       <style jsx>{`

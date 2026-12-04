@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -24,24 +24,12 @@ import {
   Loader2
 } from 'lucide-react';
 import { apiClient } from '@/lib/api/api-client';
-import { expenseService } from '@/services/expense.service';
 import { StatusChangeDialog, TicketStatusType } from '@/components/tickets/StatusChangeDialog';
 import { UserRole } from '@/types/user.types';
 import EnhancedLocationCapture from './EnhancedLocationCapture';
 import { LocationData } from '@/hooks/useEnhancedLocation';
 import PhotoCapture, { CapturedPhoto } from '@/components/photo/PhotoCapture';
 import ReportUpload from './ReportUpload';
-import {
-  InlineStatusExpenseFields,
-  InlineExpenseDraftState,
-  createInitialInlineExpenseDraft,
-  draftStateFromExistingClaim,
-  validateInlineExpenseDraft,
-  submitInlineExpenseDraft,
-  useLinkedWorkExpenseState,
-  LinkedExpenseSummaryBadge,
-} from '@/components/expenses/InlineStatusExpenseFields';
-import { WorkExpenseContext, ACTIVITY_TYPE_TO_PURPOSE_MAP } from '@/components/expenses/WorkExpenseLinker';
 
 // Map TicketStatus to StageType (from Prisma schema)
 const TICKET_STATUS_TO_STAGE_TYPE: Record<string, string> = {
@@ -187,20 +175,17 @@ interface Activity {
   latitude?: number;
   longitude?: number;
   metadata?: any;
-  expenseResolutionStatus?: string;
   activityScheduleId?: number;
   activitySchedule?: {
     id: number;
     zone?: { id: number; name: string };
     customer?: { id?: number; companyName?: string; address?: string };
   };
-  expenseClaims?: any[];
   ticketId?: number;
   ticket?: {
     id: number;
     ticketNumber?: number;
     poNumber?: string;
-    expenseResolutionStatus?: string;
     title: string;
     status: string;
     priority: string;
@@ -240,9 +225,6 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
   const [selectedStage, setSelectedStage] = useState<string>('');
   const [stageNotes, setStageNotes] = useState<string>('');
   const [isUpdatingStage, setIsUpdatingStage] = useState(false);
-  const [stageExpenseDraft, setStageExpenseDraft] = useState<InlineExpenseDraftState>(() =>
-    createInitialInlineExpenseDraft({}, 'SKIP')
-  );
   const [enhancedStageLocation, setEnhancedStageLocation] = useState<LocationData | null>(null);
   // Legacy location state (keeping for compatibility)
   const [stageLocation, setStageLocation] = useState<{ lat: number, lng: number, address?: string } | null>(null);
@@ -252,77 +234,9 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
   const [pendingStageData, setPendingStageData] = useState<any>(null);
   const { toast } = useToast();
 
-  const { draftClaim: stageDraftClaim, submittedClaims: stageSubmittedClaims } = useLinkedWorkExpenseState({
-    isOpen: showStageDialog,
-    activityLogId: selectedActivity?.id,
-  });
-
-  const buildActivityExpenseContext = useCallback(
-    (activity: Activity | null, fallbackLoc?: { address?: string } | null): WorkExpenseContext => {
-      if (!activity) return {};
-      return {
-        activityLogId: activity.id,
-        activityScheduleId: activity.activityScheduleId,
-        activityType: activity.activityType,
-        activityTitle: activity.title,
-        ticketId: activity.ticketId,
-        ticketNo: activity.ticket ? String(activity.ticket.ticketNumber || activity.ticket.id) : undefined,
-        customerId: activity.ticket?.customer?.id ?? activity.activitySchedule?.customer?.id,
-        customerName: activity.ticket?.customer?.companyName ?? activity.activitySchedule?.customer?.companyName,
-        assetId: activity.ticket?.asset?.id,
-        machineNo: activity.ticket?.asset?.serialNo,
-        poSoNo: activity.ticket?.poNumber,
-        zone: activity.activitySchedule?.zone?.name,
-        location: activity.location || activity.ticket?.customer?.address || activity.activitySchedule?.customer?.address || fallbackLoc?.address,
-        toLocation: activity.location || activity.ticket?.customer?.address || activity.activitySchedule?.customer?.address || fallbackLoc?.address,
-        purpose: ACTIVITY_TYPE_TO_PURPOSE_MAP[activity.activityType] || 'Other',
-        date: new Date().toISOString().split('T')[0],
-      };
-    },
-    []
-  );
-
-  const stageExpenseContext = useMemo(
-    () => buildActivityExpenseContext(selectedActivity, enhancedStageLocation),
-    [selectedActivity, enhancedStageLocation, buildActivityExpenseContext]
-  );
-
   const getActivityType = (type: string) => {
     return ACTIVITY_TYPES.find(at => at.value === type) || ACTIVITY_TYPES[ACTIVITY_TYPES.length - 1];
   };
-
-  const isFieldActivityEligible = Boolean(
-    selectedActivity && !['WORK_FROM_HOME', 'BREAK'].includes(selectedActivity.activityType)
-  );
-  const selectedActivityHasTravelStage = Boolean(
-    selectedActivity && getActivityType(selectedActivity.activityType).stages.includes('TRAVELING')
-  );
-  const isStageExpenseStart = Boolean(
-    selectedStage &&
-    isFieldActivityEligible &&
-    (selectedStage === 'TRAVELING' || (!selectedActivityHasTravelStage && selectedStage === 'WORK_IN_PROGRESS'))
-  );
-  const isStageExpenseEnd = Boolean(
-    selectedStage && isFieldActivityEligible && ['ARRIVED', 'COMPLETED'].includes(selectedStage)
-  );
-  const stageHasCompletedResolution = Boolean(
-    stageSubmittedClaims.length > 0 || selectedActivity?.expenseResolutionStatus === 'NO_EXPENSE'
-  );
-  const shouldRenderStageExpenseForm = Boolean(
-    selectedStage &&
-    isFieldActivityEligible &&
-    ((isStageExpenseStart && !stageHasCompletedResolution) ||
-      (isStageExpenseEnd && (Boolean(stageDraftClaim) || !stageHasCompletedResolution)))
-  );
-
-  useEffect(() => {
-    if (!showStageDialog || !selectedActivity || !stageDraftClaim) return;
-    setStageExpenseDraft((prev) =>
-      prev.existingDraftId === stageDraftClaim.id
-        ? prev
-        : draftStateFromExistingClaim(stageDraftClaim, stageExpenseContext, enhancedStageLocation)
-    );
-  }, [showStageDialog, selectedActivity?.id, stageDraftClaim?.id]);
 
   useEffect(() => {
     // Filter active activities (those without endTime, including WORK_FROM_HOME)
@@ -426,22 +340,6 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
       lng: location.longitude,
       address: location.address
     });
-
-    const gpsCoords: [number, number] = [location.longitude, location.latitude];
-    const gpsAddr = location.address || `${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`;
-    setStageExpenseDraft((prev) => ({
-      ...prev,
-      place: prev.place || location.address || '',
-      rows: prev.rows.map((r, i) =>
-        i === 0 && r.category === 'TRAVELLING'
-          ? {
-            ...r,
-            fromLocation: r.fromLocation || gpsAddr,
-            fromCoords: r.fromCoords || gpsCoords,
-          }
-          : r
-      ),
-    }));
   }, []);
 
   // Legacy GPS capture function (kept for compatibility)
@@ -485,20 +383,6 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
     const targetStage = selectedStage;
     const capturedLocSnapshot = enhancedStageLocation;
 
-    if (shouldRenderStageExpenseForm) {
-      const expenseErr = validateInlineExpenseDraft(stageExpenseDraft, {
-        allowDraftAtStart: isStageExpenseStart,
-      });
-      if (expenseErr) {
-        toast({
-          title: "Expense Details Needed",
-          description: expenseErr,
-          variant: "destructive",
-        });
-        return;
-      }
-    }
-
     try {
       setIsUpdatingStage(true);
 
@@ -529,31 +413,6 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
       // Create new stage - backend will automatically end any existing active stage
       await apiClient.post(`/activities/${targetActivity.id}/stages`, stageData);
 
-      if (shouldRenderStageExpenseForm) {
-        try {
-          const { createdClaim } = await submitInlineExpenseDraft({
-            draft: stageExpenseDraft,
-            context: buildActivityExpenseContext(targetActivity, capturedLocSnapshot),
-            fallbackLocation: capturedLocSnapshot?.address || targetActivity.location,
-          });
-          if (createdClaim) {
-            toast({
-              title: createdClaim.status === 'DRAFT' ? "Draft Expense Saved" : "Stage & Expense Saved",
-              description:
-                createdClaim.status === 'DRAFT'
-                  ? `Draft ${createdClaim.claimNumber} saved. Complete amount/bill on arrival or completion.`
-                  : `Expense ${createdClaim.claimNumber} linked to this activity.`,
-            });
-          }
-        } catch (expErr: any) {
-          toast({
-            title: "Stage Updated (Expense Save Failed)",
-            description: expErr?.response?.data?.error || "Stage saved, but expense could not be linked.",
-            variant: "destructive",
-          });
-        }
-      }
-
       // Close dialog and reset state
       setShowStageDialog(false);
       setSelectedActivity(null);
@@ -562,7 +421,6 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
       setStageLocation(null);
       setEnhancedStageLocation(null);
       setCapturedPhotos([]);
-      setStageExpenseDraft(createInitialInlineExpenseDraft({}, 'SKIP'));
 
       // Refresh data - ensure it completes
       try {
@@ -648,7 +506,6 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
     }
 
     try {
-      // Use the same approach as admin and zone users - update ticket status directly
       const requestData = {
         status,
         comments: comments || `Status changed to ${status}`,
@@ -668,7 +525,6 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
         })
       };
 
-      // Update ticket status using the same endpoint as admin/zone users
       await apiClient.patch(`/tickets/${selectedActivity.ticketId}/status`, requestData);
     } catch (error) {
       toast({
@@ -795,12 +651,6 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
                     size="sm"
                     onClick={() => {
                       setSelectedActivity(activity);
-                      setStageExpenseDraft(
-                        createInitialInlineExpenseDraft(
-                          buildActivityExpenseContext(activity),
-                          'SKIP'
-                        )
-                      );
                       setShowStageDialog(true);
                     }}
                     disabled={isUpdatingStage}
@@ -830,21 +680,7 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
         isOpen={showStatusDialog}
         currentStatus={selectedActivity?.ticket?.status as TicketStatusType || 'IN_PROGRESS'}
         ticketId={selectedActivity?.ticketId}
-        activityLogId={selectedActivity?.id}
-        activityScheduleId={selectedActivity?.activityScheduleId}
         userRole={UserRole.SERVICE_PERSON}
-        ticketSummary={selectedActivity?.ticket ? {
-          ticketNumber: selectedActivity.ticket.ticketNumber,
-          customerId: selectedActivity.ticket.customer?.id,
-          customerName: selectedActivity.ticket.customer?.companyName,
-          assetId: selectedActivity.ticket.asset?.id,
-          machineNo: selectedActivity.ticket.asset?.serialNo,
-          poSoNo: selectedActivity.ticket.poNumber,
-          zone: selectedActivity.activitySchedule?.zone?.name,
-          location: selectedActivity.location || selectedActivity.ticket.customer?.address,
-          linkedExpensesCount: selectedActivity.expenseClaims?.length || 0,
-          expenseResolutionStatus: selectedActivity.ticket.expenseResolutionStatus,
-        } : undefined}
         onClose={() => {
           setShowStatusDialog(false);
           setSelectedActivity(null);
@@ -855,7 +691,7 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
 
       {/* Activity Stage Update Dialog - Clean Modern Design */}
       <Dialog open={showStageDialog} onOpenChange={(open) => !open && setShowStageDialog(false)}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto mx-3">
+        <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto mx-3">
           <DialogHeader className="pb-4 border-b">
             <DialogTitle className="flex items-center gap-3 text-xl font-bold text-[#546A7A]">
               <div className="flex items-center justify-center w-10 h-10 rounded-full bg-[#6F8A9D]/20">
@@ -889,19 +725,7 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
               </label>
               <Select
                 value={selectedStage}
-                onValueChange={(nextStage) => {
-                  setSelectedStage(nextStage);
-                  const nextIsStart =
-                    nextStage === 'TRAVELING' ||
-                    (!selectedActivityHasTravelStage && nextStage === 'WORK_IN_PROGRESS');
-                  setStageExpenseDraft((prev) => {
-                    if (prev.existingDraftId) return prev;
-                    return {
-                      ...prev,
-                      mode: nextIsStart ? 'ADD_NOW' : prev.mode === 'ADD_NOW' ? 'ADD_NOW' : 'SKIP',
-                    };
-                  });
-                }}
+                onValueChange={setSelectedStage}
               >
                 <SelectTrigger className="h-12 bg-white border border-[#92A2A5] rounded-lg hover:border-[#6F8A9D] focus:border-[#6F8A9D] focus:ring-2 focus:ring-purple-100 transition-colors">
                   <SelectValue placeholder="Choose stage..." />
@@ -976,27 +800,6 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
                 </div>
               </div>
             )}
-            {/* Inline Expense Fields on Travel / Onsite Start (or completing a saved Draft) */}
-            {selectedStage && isFieldActivityEligible && stageHasCompletedResolution && (
-              <LinkedExpenseSummaryBadge
-                submittedClaims={stageSubmittedClaims}
-                expenseResolutionStatus={selectedActivity?.expenseResolutionStatus}
-              />
-            )}
-
-            {shouldRenderStageExpenseForm && (
-              <InlineStatusExpenseFields
-                value={stageExpenseDraft}
-                onChange={setStageExpenseDraft}
-                context={stageExpenseContext}
-                allowSkip={!isStageExpenseStart && !stageDraftClaim}
-                allowDraftAtStart={isStageExpenseStart}
-                isCompletingDraft={Boolean(stageDraftClaim)}
-                capturedLocation={enhancedStageLocation}
-                linkedCount={stageSubmittedClaims.length || selectedActivity?.expenseClaims?.length || 0}
-                disabled={isUpdatingStage}
-              />
-            )}
           </div>
 
           {/* Action Buttons */}
@@ -1011,7 +814,6 @@ export default function ActivityStatusManager({ activities = [], onActivityChang
                 setStageLocation(null);
                 setEnhancedStageLocation(null);
                 setCapturedPhotos([]);
-                setStageExpenseDraft(createInitialInlineExpenseDraft({}, 'SKIP'));
               }}
               disabled={isUpdatingStage}
               className="flex-1 h-11 font-medium"

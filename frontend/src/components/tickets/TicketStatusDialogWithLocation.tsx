@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -21,17 +21,6 @@ import { apiClient } from '@/lib/api/api-client';
 import EnhancedLocationCapture from '@/components/activity/EnhancedLocationCapture';
 import { LocationData } from '@/hooks/useEnhancedLocation';
 import PhotoCapture, { CapturedPhoto } from '@/components/photo/PhotoCapture';
-import {
-  InlineStatusExpenseFields,
-  InlineExpenseDraftState,
-  createInitialInlineExpenseDraft,
-  draftStateFromExistingClaim,
-  validateInlineExpenseDraft,
-  submitInlineExpenseDraft,
-  useLinkedWorkExpenseState,
-  LinkedExpenseSummaryBadge,
-} from '@/components/expenses/InlineStatusExpenseFields';
-import { WorkExpenseContext } from '@/components/expenses/WorkExpenseLinker';
 
 interface Ticket {
   id: number;
@@ -41,7 +30,6 @@ interface Ticket {
     id?: number;
     name: string;
   };
-  expenseResolutionStatus?: string;
   title: string;
   status: string;
   priority: string;
@@ -55,9 +43,6 @@ interface Ticket {
     serialNo?: string;
     serialNumber: string;
     model: string;
-  };
-  _count?: {
-    expenseClaims?: number;
   };
 }
 
@@ -174,75 +159,13 @@ export function TicketStatusDialogWithLocation({
   const [showLocationCapture, setShowLocationCapture] = useState(false);
   const [capturedLocation, setCapturedLocation] = useState<LocationData | null>(null);
   const [capturedPhotos, setCapturedPhotos] = useState<CapturedPhoto[]>([]);
-  const [expenseDraft, setExpenseDraft] = useState<InlineExpenseDraftState>(() =>
-    createInitialInlineExpenseDraft({}, 'SKIP')
-  );
   const { toast } = useToast();
 
-  const { draftClaim, submittedClaims } = useLinkedWorkExpenseState({
-    isOpen,
-    ticketId: ticket?.id,
-  });
-
   const selectedOption = STATUS_OPTIONS.find(opt => opt.key === selectedStatus);
-  const isOnsiteStart = selectedOption?.status === 'ONSITE_VISIT_STARTED';
-  const isArrivalOrCompletion = Boolean(
-    selectedOption && ['ONSITE_VISIT_REACHED', 'ONSITE_VISIT_RESOLVED', 'RESOLVED'].includes(selectedOption.status)
-  );
-  const hasCompletedResolution =
-    submittedClaims.length > 0 || ticket?.expenseResolutionStatus === 'NO_EXPENSE';
-  const shouldRenderInlineExpenseForm = Boolean(
-    selectedOption &&
-      ((isOnsiteStart && !hasCompletedResolution) ||
-        (isArrivalOrCompletion && (Boolean(draftClaim) || !hasCompletedResolution)))
-  );
-
-  const expenseContext: WorkExpenseContext = useMemo(
-    () => ({
-      ticketId: ticket?.id,
-      ticketNo: ticket ? String(ticket.ticketNumber ?? ticket.id) : undefined,
-      customerId: ticket?.customer?.id,
-      customerName: ticket?.customer?.companyName,
-      assetId: ticket?.asset?.id,
-      machineNo:
-        ticket?.asset?.serialNo ||
-        (ticket?.asset?.serialNumber && ticket.asset.serialNumber !== 'N/A'
-          ? ticket.asset.serialNumber
-          : undefined),
-      poSoNo: ticket?.poNumber,
-      zone: ticket?.zone?.name,
-      location: ticket?.customer?.address,
-      toLocation: ticket?.customer?.address,
-      purpose: 'Breakdown Maintenance',
-    }),
-    [ticket]
-  );
-
-  useEffect(() => {
-    if (!isOpen || !ticket) return;
-    setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, 'SKIP', capturedLocation));
-  }, [isOpen, ticket?.id]);
-
-  useEffect(() => {
-    if (!isOpen || !ticket || !draftClaim) return;
-    setExpenseDraft((prev) =>
-      prev.existingDraftId === draftClaim.id
-        ? prev
-        : draftStateFromExistingClaim(draftClaim, expenseContext, capturedLocation)
-    );
-  }, [isOpen, ticket?.id, draftClaim?.id]);
 
   const handleStatusSelect = (statusKey: string) => {
     const option = STATUS_OPTIONS.find(opt => opt.key === statusKey);
-    const nextIsOnsiteStart = option?.status === 'ONSITE_VISIT_STARTED';
     setSelectedStatus(statusKey);
-    setExpenseDraft((prev) => {
-      if (prev.existingDraftId) return prev;
-      return {
-        ...prev,
-        mode: nextIsOnsiteStart ? 'ADD_NOW' : prev.mode === 'ADD_NOW' ? 'ADD_NOW' : 'SKIP',
-      };
-    });
 
     // If location is required and not captured, show location capture
     if (option?.requiresLocation && !capturedLocation) {
@@ -253,21 +176,6 @@ export function TicketStatusDialogWithLocation({
   const handleLocationCapture = (location: LocationData) => {
     setCapturedLocation(location);
     setShowLocationCapture(false);
-    const gpsCoords: [number, number] = [location.longitude, location.latitude];
-    const gpsAddr = location.address || `${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`;
-    setExpenseDraft((prev) => ({
-      ...prev,
-      place: prev.place || location.address || '',
-      rows: prev.rows.map((r, i) =>
-        i === 0 && r.category === 'TRAVELLING'
-          ? {
-              ...r,
-              fromLocation: r.fromLocation || gpsAddr,
-              fromCoords: r.fromCoords || gpsCoords,
-            }
-          : r
-      ),
-    }));
 
     toast({
       title: 'Location Captured',
@@ -321,18 +229,6 @@ export function TicketStatusDialogWithLocation({
       return;
     }
 
-    if (shouldRenderInlineExpenseForm) {
-      const expenseErr = validateInlineExpenseDraft(expenseDraft, { allowDraftAtStart: isOnsiteStart });
-      if (expenseErr) {
-        toast({
-          title: 'Expense Details Needed',
-          description: expenseErr,
-          variant: 'destructive',
-        });
-        return;
-      }
-    }
-
     setIsUpdating(true);
 
     try {
@@ -364,32 +260,9 @@ export function TicketStatusDialogWithLocation({
       const response = await apiClient.patch(`/tickets/${ticket.id}/status`, requestData);
 
       if (response.data || (response as any).success || response) {
-        let claimNote = '';
-        if (shouldRenderInlineExpenseForm) {
-          try {
-            const { createdClaim } = await submitInlineExpenseDraft({
-              draft: expenseDraft,
-              context: expenseContext,
-              fallbackLocation: capturedLocation?.address,
-            });
-            if (createdClaim) {
-              claimNote =
-                createdClaim.status === 'DRAFT'
-                  ? ` & saved draft expense ${createdClaim.claimNumber}`
-                  : ` & linked expense ${createdClaim.claimNumber}`;
-            }
-          } catch (expErr: any) {
-            toast({
-              title: 'Status Updated (Expense Save Failed)',
-              description: expErr?.response?.data?.error || 'Status updated, but expense could not be saved.',
-              variant: 'destructive',
-            });
-          }
-        }
-
         toast({
           title: 'Status Updated',
-          description: `Ticket status changed to ${selectedOption.label}${claimNote}`,
+          description: `Ticket status changed to ${selectedOption.label}`,
         });
 
         // Reset form
@@ -397,7 +270,6 @@ export function TicketStatusDialogWithLocation({
         setComment('');
         setCapturedLocation(null);
         setCapturedPhotos([]);
-        setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, 'SKIP'));
 
         onClose();
         await onStatusUpdate();
@@ -419,7 +291,6 @@ export function TicketStatusDialogWithLocation({
     setCapturedLocation(null);
     setCapturedPhotos([]);
     setShowLocationCapture(false);
-    setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, 'SKIP'));
     onClose();
   };
 
@@ -589,28 +460,6 @@ export function TicketStatusDialogWithLocation({
                   className="w-full"
                 />
               </div>
-            )}
-
-            {/* Inline Expense Fields on Onsite Start (or completing a saved Draft) */}
-            {selectedOption && hasCompletedResolution && (
-              <LinkedExpenseSummaryBadge
-                submittedClaims={submittedClaims}
-                expenseResolutionStatus={ticket?.expenseResolutionStatus}
-              />
-            )}
-
-            {shouldRenderInlineExpenseForm && (
-              <InlineStatusExpenseFields
-                value={expenseDraft}
-                onChange={setExpenseDraft}
-                context={expenseContext}
-                allowSkip={!isOnsiteStart && !draftClaim}
-                allowDraftAtStart={isOnsiteStart}
-                isCompletingDraft={Boolean(draftClaim)}
-                capturedLocation={capturedLocation}
-                linkedCount={submittedClaims.length || ticket._count?.expenseClaims || 0}
-                disabled={isUpdating}
-              />
             )}
 
             {/* Action Buttons */}

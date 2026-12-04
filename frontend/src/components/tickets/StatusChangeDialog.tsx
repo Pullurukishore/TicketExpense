@@ -11,17 +11,6 @@ import { Badge } from '@/components/ui/badge';
 import { StatusBadge } from './StatusBadge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { apiClient } from '@/lib/api/api-client';
-import {
-  InlineStatusExpenseFields,
-  InlineExpenseDraftState,
-  createInitialInlineExpenseDraft,
-  draftStateFromExistingClaim,
-  validateInlineExpenseDraft,
-  submitInlineExpenseDraft,
-  useLinkedWorkExpenseState,
-  LinkedExpenseSummaryBadge,
-} from '@/components/expenses/InlineStatusExpenseFields';
-import { WorkExpenseContext } from '@/components/expenses/WorkExpenseLinker';
 import { 
   ArrowRight, 
   AlertTriangle, 
@@ -382,21 +371,7 @@ type StatusChangeDialogProps = {
   isOpen: boolean;
   currentStatus: TicketStatusType;
   ticketId?: string | number;
-  activityLogId?: number | string;
-  activityScheduleId?: number | string;
   userRole?: UserRole;
-  ticketSummary?: {
-    ticketNumber?: number | string;
-    customerId?: number;
-    customerName?: string;
-    assetId?: number;
-    machineNo?: string;
-    poSoNo?: string;
-    zone?: string;
-    location?: string;
-    linkedExpensesCount?: number;
-    expenseResolutionStatus?: string;
-  };
   onClose: () => void;
   onStatusChange: (status: TicketStatusType, comments?: string, location?: LocationData, photos?: PhotoData) => Promise<void>;
 };
@@ -405,10 +380,7 @@ export function StatusChangeDialog({
   isOpen, 
   currentStatus,
   ticketId,
-  activityLogId,
-  activityScheduleId,
   userRole,
-  ticketSummary,
   onClose, 
   onStatusChange 
 }: StatusChangeDialogProps) {
@@ -416,13 +388,6 @@ export function StatusChangeDialog({
   const [selectedStatus, setSelectedStatus] = useState<TicketStatusType | ''>('');
   const [comments, setComments] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [expenseDraft, setExpenseDraft] = useState<InlineExpenseDraftState>(() =>
-    createInitialInlineExpenseDraft({}, 'SKIP')
-  );
-  const { draftClaim, submittedClaims } = useLinkedWorkExpenseState({
-    isOpen: isOpen && userRole === UserRole.SERVICE_PERSON,
-    ticketId,
-  });
   const [currentLocation, setCurrentLocation] = useState<{lat: number, lng: number, address?: string} | null>(null);
   const [isCapturingLocation, setIsCapturingLocation] = useState(false);
   const [capturedPhotos, setCapturedPhotos] = useState<CapturedPhoto[]>([]);
@@ -477,22 +442,6 @@ export function StatusChangeDialog({
       lng: location.longitude,
       address: location.address
     });
-
-    const gpsCoords: [number, number] = [location.longitude, location.latitude];
-    const gpsAddr = location.address || `${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`;
-    setExpenseDraft((prev) => ({
-      ...prev,
-      place: prev.place || location.address || '',
-      rows: prev.rows.map((r, i) =>
-        i === 0 && r.category === 'TRAVELLING'
-          ? {
-              ...r,
-              fromLocation: r.fromLocation || gpsAddr,
-              fromCoords: r.fromCoords || gpsCoords,
-            }
-          : r
-      ),
-    }));
     
     setLastKnownLocation(location);
   };
@@ -634,114 +583,6 @@ export function StatusChangeDialog({
 
   const selectedOption = selectedStatus ? statusOptions.find(opt => opt.value === selectedStatus) : null;
   const showComments = selectedOption?.requiresComment;
-  const isOnsiteStart = selectedStatus === TicketStatus.ONSITE_VISIT_STARTED;
-  const isArrivalOrCompletion = Boolean(
-    selectedStatus &&
-      [
-        TicketStatus.ONSITE_VISIT_REACHED,
-        TicketStatus.ONSITE_VISIT_RESOLVED,
-        TicketStatus.ONSITE_VISIT_COMPLETED,
-        TicketStatus.RESOLVED,
-        TicketStatus.CLOSED_PENDING,
-      ].includes(selectedStatus as any)
-  );
-  const hasCompletedResolution =
-    submittedClaims.length > 0 || ticketSummary?.expenseResolutionStatus === 'NO_EXPENSE';
-  const showExpensePrompt = Boolean(
-    userRole === UserRole.SERVICE_PERSON &&
-      ticketId &&
-      selectedStatus &&
-      ((isOnsiteStart && !hasCompletedResolution) ||
-        (isArrivalOrCompletion && (Boolean(draftClaim) || !hasCompletedResolution)))
-  );
-
-  const expenseContext: WorkExpenseContext = useMemo(
-    () => ({
-      ticketId,
-      ticketNo: ticketId ? String(ticketSummary?.ticketNumber || ticketId) : undefined,
-      activityLogId: activityLogId ? Number(activityLogId) : undefined,
-      activityScheduleId: activityScheduleId ? Number(activityScheduleId) : undefined,
-      customerId: ticketSummary?.customerId,
-      customerName: ticketSummary?.customerName,
-      assetId: ticketSummary?.assetId,
-      machineNo: ticketSummary?.machineNo,
-      poSoNo: ticketSummary?.poSoNo,
-      zone: ticketSummary?.zone,
-      location: ticketSummary?.location || currentLocation?.address,
-      toLocation: ticketSummary?.location || currentLocation?.address,
-      purpose: 'Breakdown Maintenance',
-    }),
-    [ticketId, activityLogId, activityScheduleId, ticketSummary, currentLocation?.address]
-  );
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const capLoc = enhancedLocationState.capturedLocation
-      ? {
-          latitude: enhancedLocationState.capturedLocation.latitude,
-          longitude: enhancedLocationState.capturedLocation.longitude,
-          address: enhancedLocationState.capturedLocation.address,
-        }
-      : currentLocation
-        ? {
-            latitude: currentLocation.lat,
-            longitude: currentLocation.lng,
-            address: currentLocation.address,
-          }
-        : null;
-    setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, 'SKIP', capLoc));
-  }, [isOpen, ticketId, activityLogId, activityScheduleId]);
-
-  useEffect(() => {
-    if (!isOpen || !draftClaim) return;
-    const capLoc = enhancedLocationState.capturedLocation
-      ? {
-          latitude: enhancedLocationState.capturedLocation.latitude,
-          longitude: enhancedLocationState.capturedLocation.longitude,
-          address: enhancedLocationState.capturedLocation.address,
-        }
-      : null;
-    setExpenseDraft((prev) =>
-      prev.existingDraftId === draftClaim.id
-        ? prev
-        : draftStateFromExistingClaim(draftClaim, expenseContext, capLoc)
-    );
-  }, [isOpen, draftClaim?.id]);
-
-  useEffect(() => {
-    if (!selectedStatus) return;
-    setExpenseDraft((prev) => {
-      if (prev.existingDraftId) return prev;
-      return {
-        ...prev,
-        mode: isOnsiteStart ? 'ADD_NOW' : prev.mode === 'ADD_NOW' ? 'ADD_NOW' : 'SKIP',
-      };
-    });
-  }, [selectedStatus, isOnsiteStart]);
-
-  useEffect(() => {
-    const cap = enhancedLocationState.capturedLocation;
-    const gpsAddr = cap?.address || currentLocation?.address;
-    const gpsCoords: [number, number] | null = cap
-      ? [cap.longitude, cap.latitude]
-      : currentLocation
-        ? [currentLocation.lng, currentLocation.lat]
-        : null;
-    if (!gpsAddr && !gpsCoords) return;
-    setExpenseDraft((prev) => ({
-      ...prev,
-      place: prev.place || gpsAddr || '',
-      rows: prev.rows.map((r, i) =>
-        i === 0 && r.category === 'TRAVELLING'
-          ? {
-              ...r,
-              fromLocation: r.fromLocation || gpsAddr || '',
-              fromCoords: r.fromCoords || gpsCoords,
-            }
-          : r
-      ),
-    }));
-  }, [enhancedLocationState.capturedLocation?.address, currentLocation?.address]);
 
   const handleStatusChange = async () => {
     if (!selectedStatus) return;
@@ -777,18 +618,6 @@ export function StatusChangeDialog({
         variant: 'destructive',
       });
       return;
-    }
-
-    if (showExpensePrompt) {
-      const expenseErr = validateInlineExpenseDraft(expenseDraft, { allowDraftAtStart: isOnsiteStart });
-      if (expenseErr) {
-        toast({
-          title: 'Expense Details Needed',
-          description: expenseErr,
-          variant: 'destructive',
-        });
-        return;
-      }
     }
     
     try {
@@ -864,31 +693,6 @@ export function StatusChangeDialog({
         }
       }
       
-      if (showExpensePrompt && ticketId) {
-        try {
-          const { createdClaim } = await submitInlineExpenseDraft({
-            draft: expenseDraft,
-            context: expenseContext,
-            fallbackLocation: enhancedLocationState.capturedLocation?.address || currentLocation?.address,
-          });
-          if (createdClaim) {
-            toast({
-              title: createdClaim.status === 'DRAFT' ? 'Draft Expense Saved' : 'Expense Linked',
-              description:
-                createdClaim.status === 'DRAFT'
-                  ? `Draft ${createdClaim.claimNumber} saved. Complete amount/bill upon arrival or completion.`
-                  : `Expense claim ${createdClaim.claimNumber} saved and linked to ticket.`,
-            });
-          }
-        } catch (expErr: any) {
-          toast({
-            title: 'Status Updated (Expense Save Failed)',
-            description: expErr?.response?.data?.error || 'Ticket status updated, but expense could not be saved.',
-            variant: 'destructive',
-          });
-        }
-      }
-
       handleClose();
     } finally {
       setIsSubmitting(false);
@@ -902,7 +706,6 @@ export function StatusChangeDialog({
     setIsCapturingLocation(false);
     setCapturedPhotos([]);
     setReportFile(null);
-    setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, 'SKIP'));
     setEnhancedLocationState({
       capturedLocation: null,
       showLocationCapture: false,
@@ -1287,45 +1090,6 @@ export function StatusChangeDialog({
                 required={true}
                 label="Completion Photos"
                 description="Take photos of the completed work"
-              />
-            </div>
-          )}
-          {/* Inline Expense Fields on Onsite Start (or completing a saved Draft) */}
-          {userRole === UserRole.SERVICE_PERSON && ticketId && selectedStatus && hasCompletedResolution && (
-            <div className="mt-4">
-              <LinkedExpenseSummaryBadge
-                submittedClaims={submittedClaims}
-                expenseResolutionStatus={ticketSummary?.expenseResolutionStatus}
-              />
-            </div>
-          )}
-
-          {showExpensePrompt && (
-            <div className="mt-4">
-              <InlineStatusExpenseFields
-                value={expenseDraft}
-                onChange={setExpenseDraft}
-                context={expenseContext}
-                allowSkip={!isOnsiteStart && !draftClaim}
-                allowDraftAtStart={isOnsiteStart}
-                isCompletingDraft={Boolean(draftClaim)}
-                capturedLocation={
-                  enhancedLocationState.capturedLocation
-                    ? {
-                        latitude: enhancedLocationState.capturedLocation.latitude,
-                        longitude: enhancedLocationState.capturedLocation.longitude,
-                        address: enhancedLocationState.capturedLocation.address,
-                      }
-                    : currentLocation
-                      ? {
-                          latitude: currentLocation.lat,
-                          longitude: currentLocation.lng,
-                          address: currentLocation.address,
-                        }
-                      : null
-                }
-                linkedCount={submittedClaims.length || ticketSummary?.linkedExpensesCount || 0}
-                disabled={isSubmitting}
               />
             </div>
           )}

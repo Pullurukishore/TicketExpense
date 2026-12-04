@@ -28,10 +28,9 @@ import {
   Shield,
   ChevronRight,
   AlertCircle,
-  Zap,
-  Receipt
+  Zap
 } from 'lucide-react';
-import { LiveTicketTrackingPanel, TicketLinkedExpensesPanel } from '@/components/tickets/LiveTicketTrackingPanel';
+import { LiveTicketTrackingPanel } from '@/components/tickets/LiveTicketTrackingPanel';
 import { toast } from 'sonner';
 import { Ticket } from '@/types/ticket';
 import api from '@/lib/api/axios';
@@ -86,7 +85,7 @@ export default function TicketDetailPage() {
   const { user } = useAuth();
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'details' | 'activity' | 'comments' | 'reports' | 'photos' | 'activitylog' | 'expenses'>('details');
+  const [activeTab, setActiveTab] = useState<'details' | 'activity' | 'comments' | 'reports' | 'photos' | 'activitylog'>('details');
   const [activityLogData, setActivityLogData] = useState<any[]>([]);
   const [activityLogLoading, setActivityLogLoading] = useState(false);
   const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
@@ -705,7 +704,6 @@ export default function TicketDetailPage() {
                   { id: 'comments', label: 'Comments', icon: MessageSquare },
                   { id: 'reports', label: 'Reports', icon: Upload },
                   { id: 'photos', label: 'Photos', icon: Camera },
-                  { id: 'expenses', label: 'Expenses', icon: Receipt },
                 ].map((tab) => (
                   <Button 
                     key={tab.id}
@@ -750,12 +748,6 @@ export default function TicketDetailPage() {
                     title="Onsite Verification Photos"
                     showUploadTime={true}
                     className="border-0 bg-transparent"
-                  />
-                ) : activeTab === 'expenses' ? (
-                  <TicketLinkedExpensesPanel
-                    ticket={ticket}
-                    canEdit={true}
-                    onRefresh={fetchTicketDetails}
                   />
                 ) : (
                   <TicketComments ticketId={ticket.id} />

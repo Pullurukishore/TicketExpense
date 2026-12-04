@@ -31,12 +31,10 @@ import {
   Download,
   RefreshCw,
   Zap,
-  Target,
-  Receipt
+  Target
 } from 'lucide-react';
 import { apiClient } from '@/lib/api/client';
 import { toast } from 'sonner';
-import ActivityExpenseModal, { ActivityExpenseContext } from '@/components/activity/ActivityExpenseModal';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -82,8 +80,6 @@ export default function ActivityScheduleDetailPageShared() {
   const [showCompleteDialog, setShowCompleteDialog] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
-  const [showExpenseModal, setShowExpenseModal] = useState(false);
-  const [expenseContext, setExpenseContext] = useState<ActivityExpenseContext | null>(null);
 
   useEffect(() => {
     if (scheduleId) {
@@ -573,34 +569,6 @@ export default function ActivityScheduleDetailPageShared() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {/* Claim Expense for Schedule */}
-              <Button
-                size="sm"
-                onClick={() => {
-                  setExpenseContext({
-                    activityScheduleId: schedule.id,
-                    activityType: schedule.activityType,
-                    activityTitle: schedule.title || schedule.activityType,
-                    ticketId: schedule.ticket?.id,
-                    ticketNo: schedule.ticket ? (schedule.ticket.ticketNumber || `#${schedule.ticket.id}`) : undefined,
-                    customerId: schedule.customer?.id || schedule.customerId || schedule.ticket?.customer?.id,
-                    customerName: schedule.customer?.companyName || schedule.ticket?.customer?.companyName,
-                    assetId: schedule.assets?.[0]?.id || schedule.ticket?.asset?.id,
-                    machineNo: schedule.assets?.[0]?.serialNo || schedule.assets?.[0]?.serialNumber || schedule.ticket?.asset?.serialNo || schedule.ticket?.asset?.serialNumber,
-                    poSoNo: schedule.ticket?.poNumber || undefined,
-                    zone: schedule.zone?.name || schedule.servicePerson?.serviceZones?.[0]?.serviceZone?.name || undefined,
-                    location: schedule.location,
-                    toLocation: schedule.location,
-                    date: schedule.scheduledDate ? new Date(schedule.scheduledDate).toISOString().split('T')[0] : undefined
-                  });
-                  setShowExpenseModal(true);
-                }}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-md"
-              >
-                <Receipt className="h-4 w-4 mr-1.5" />
-                Claim Expense
-              </Button>
-
               {/* Edit Button - Always visible */}
               <Button
                 size="sm"
@@ -1141,98 +1109,6 @@ export default function ActivityScheduleDetailPageShared() {
                 </CardContent>
               </Card>
             )}
-
-            {/* Linked Expenses */}
-            <Card className="shadow-lg border-0 overflow-hidden">
-              <CardHeader className="bg-gradient-to-r from-[#546A7A] to-[#82A094] text-white p-5">
-                <div className="flex items-center justify-between gap-3">
-                  <CardTitle className="flex items-center gap-3 text-lg">
-                    <div className="p-2 bg-white/20 rounded-lg">
-                      <Receipt className="h-5 w-5" />
-                    </div>
-                    Linked Expenses
-                    {Array.isArray(schedule.expenseClaims) && schedule.expenseClaims.length > 0 && (
-                      <Badge className="bg-white/20 text-white border-white/30">
-                        {schedule.expenseClaims.length}
-                      </Badge>
-                    )}
-                  </CardTitle>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setExpenseContext({
-                        activityScheduleId: schedule.id,
-                        activityType: schedule.activityType,
-                        activityTitle: schedule.title || schedule.activityType,
-                        ticketId: schedule.ticket?.id,
-                        ticketNo: schedule.ticket ? (schedule.ticket.ticketNumber || `#${schedule.ticket.id}`) : undefined,
-                        customerId: schedule.customer?.id || schedule.customerId || schedule.ticket?.customer?.id,
-                        customerName: schedule.customer?.companyName || schedule.ticket?.customer?.companyName,
-                        assetId: schedule.assets?.[0]?.id || schedule.ticket?.asset?.id,
-                        machineNo: schedule.assets?.[0]?.serialNo || schedule.assets?.[0]?.serialNumber || schedule.ticket?.asset?.serialNo || schedule.ticket?.asset?.serialNumber,
-                        poSoNo: schedule.ticket?.poNumber || undefined,
-                        zone: schedule.zone?.name || schedule.servicePerson?.serviceZones?.[0]?.serviceZone?.name || undefined,
-                        location: schedule.location,
-                        toLocation: schedule.location,
-                        date: schedule.scheduledDate ? new Date(schedule.scheduledDate).toISOString().split('T')[0] : undefined
-                      });
-                      setShowExpenseModal(true);
-                    }}
-                    className="bg-white text-[#546A7A] hover:bg-white/90"
-                  >
-                    <Receipt className="h-3.5 w-3.5 mr-1.5" />
-                    Add / Link Expense
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent className="p-5">
-                {Array.isArray(schedule.expenseClaims) && schedule.expenseClaims.length > 0 ? (
-                  <div className="space-y-3">
-                    {schedule.expenseClaims.map((claim: any) => (
-                      <div
-                        key={claim.id}
-                        className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-[#AEBFC3]/40 bg-[#AEBFC3]/5"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-semibold text-sm text-[#546A7A]">
-                              {claim.claimNumber || `Claim #${claim.id}`}
-                            </span>
-                            <Badge variant="outline" className="text-xs">
-                              {claim.status}
-                            </Badge>
-                          </div>
-                          <p className="text-xs text-[#5D6E73] mt-0.5 truncate">
-                            {claim.purpose || 'Service Expense'}
-                            {claim.totalKilometers ? ` • ${Number(claim.totalKilometers).toFixed(1)} km` : ''}
-                          </p>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <p className="font-bold text-[#4F6A64]">
-                            ₹{Number(claim.totalAmount || 0).toLocaleString('en-IN')}
-                          </p>
-                          <Button
-                            variant="link"
-                            size="sm"
-                            className="h-auto p-0 text-xs text-[#546A7A]"
-                            onClick={() => router.push(`/expenses/${claim.id}`)}
-                          >
-                            View Claim
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-4 text-sm text-[#5D6E73]">
-                    {schedule.expenseResolutionStatus === 'NO_EXPENSE'
-                      ? 'Marked as No Expense incurred for this scheduled activity.'
-                      : 'No expense claims linked to this schedule yet.'}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
           </div>
 
           {/* Right Column - Sidebar */}
@@ -1469,17 +1345,6 @@ export default function ActivityScheduleDetailPageShared() {
           </div>
         </DialogContent>
       </Dialog>
-      {/* 1-Click Activity Expense Modal */}
-      {expenseContext && (
-        <ActivityExpenseModal
-          isOpen={showExpenseModal}
-          onClose={() => setShowExpenseModal(false)}
-          context={expenseContext}
-          onSuccess={() => {
-            fetchScheduleDetail();
-          }}
-        />
-      )}
     </div>
   );
 }

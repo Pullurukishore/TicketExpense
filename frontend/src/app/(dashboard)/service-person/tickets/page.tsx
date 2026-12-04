@@ -7,12 +7,9 @@ import {
   Search,
   MapPin,
   Wrench,
-  Receipt,
   Navigation,
   RefreshCw,
   Building2,
-  Clock,
-  CheckCircle2,
   ExternalLink,
   Loader2,
   Pause,
@@ -26,12 +23,11 @@ import { Input } from '@/components/ui/input';
 import { StatusBadge } from '@/components/tickets/StatusBadge';
 import { PriorityBadge } from '@/components/tickets/PriorityBadge';
 import TicketStatusDialogWithLocation from '@/components/tickets/TicketStatusDialogWithLocation';
-import WorkExpenseLinker, { WorkExpenseContext } from '@/components/expenses/WorkExpenseLinker';
 import { useLiveTicketTracking } from '@/hooks/useLiveTicketTracking';
 import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
 
-type FilterTab = 'ALL' | 'ACTIVE_ONSITE' | 'ASSIGNED' | 'COMPLETED' | 'EXPENSE_PENDING';
+type FilterTab = 'ALL' | 'ACTIVE_ONSITE' | 'ASSIGNED' | 'COMPLETED';
 
 export default function ServicePersonTicketsPage() {
   const [tickets, setTickets] = useState<any[]>([]);
@@ -39,9 +35,7 @@ export default function ServicePersonTicketsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<FilterTab>('ALL');
-
   const [selectedStatusTicket, setSelectedStatusTicket] = useState<any | null>(null);
-  const [expenseTicket, setExpenseTicket] = useState<any | null>(null);
 
   const fetchTickets = useCallback(async (manual = false) => {
     try {
@@ -90,33 +84,9 @@ export default function ServicePersonTicketsPage() {
           t.status
         );
       }
-      if (tab === 'EXPENSE_PENDING') {
-        return (
-          t.expenseResolutionStatus !== 'CLAIMED' &&
-          t.expenseResolutionStatus !== 'NO_EXPENSE' &&
-          !['OPEN', 'CANCELLED'].includes(t.status)
-        );
-      }
       return true;
     });
   }, [tickets, search, tab]);
-
-  const expenseContext: WorkExpenseContext | null = expenseTicket
-    ? {
-      ticketId: expenseTicket.id,
-      ticketNo: expenseTicket.ticketNumber ? String(expenseTicket.ticketNumber) : String(expenseTicket.id),
-      customerId: expenseTicket.customer?.id,
-      customerName: expenseTicket.customer?.companyName || '',
-      assetId: expenseTicket.asset?.id,
-      machineNo: expenseTicket.asset?.serialNo || '',
-      location: expenseTicket.customer?.address || expenseTicket.asset?.location || '',
-      toLocation: expenseTicket.customer?.address || expenseTicket.liveLocationAddress || '',
-      poSoNo: expenseTicket.poNumber || '',
-      zone: expenseTicket.zone?.name || '',
-      activityTitle: expenseTicket.title || `Ticket #${expenseTicket.ticketNumber ?? expenseTicket.id}`,
-      purpose: 'Breakdown Maintenance',
-    }
-    : null;
 
   return (
     <div className="min-h-screen bg-[#AEBFC3]/10 p-4 sm:p-6 space-y-5">
@@ -129,7 +99,7 @@ export default function ServicePersonTicketsPage() {
           <div>
             <h1 className="text-xl sm:text-2xl font-bold">My Tickets</h1>
             <p className="text-xs sm:text-sm text-white/80">
-              Update onsite status, share live GPS, and link expenses directly — zero double entry
+              Update onsite status and share live GPS location
             </p>
           </div>
         </div>
@@ -199,7 +169,6 @@ export default function ServicePersonTicketsPage() {
             { id: 'ACTIVE_ONSITE', label: 'Active / Onsite' },
             { id: 'ASSIGNED', label: 'Assigned' },
             { id: 'COMPLETED', label: 'Completed' },
-            { id: 'EXPENSE_PENDING', label: 'Pending Expense' },
           ].map((item) => (
             <Button
               key={item.id}
@@ -229,9 +198,6 @@ export default function ServicePersonTicketsPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredTickets.map((ticket) => {
-            const claimsCount = ticket._count?.expenseClaims || 0;
-            const resStatus = ticket.expenseResolutionStatus || 'UNRESOLVED';
-
             return (
               <Card key={ticket.id} className="border-0 shadow-md hover:shadow-lg transition-shadow bg-white overflow-hidden">
                 <CardContent className="p-4 sm:p-5 space-y-3">
@@ -279,41 +245,8 @@ export default function ServicePersonTicketsPage() {
                     )}
                   </div>
 
-                  {/* Expense & Field Resolution Strip */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100">
-                    <div>
-                      {resStatus === 'CLAIMED' ? (
-                        <Badge className="bg-emerald-100 text-emerald-800 border-0 text-[11px]">
-                          <CheckCircle2 className="h-3 w-3 mr-1" />
-                          {claimsCount || 1} Expense Linked
-                        </Badge>
-                      ) : claimsCount > 0 ? (
-                        <Badge className="bg-amber-100 text-amber-800 border-0 text-[11px]">
-                          <Clock className="h-3 w-3 mr-1" />
-                          Draft Expense
-                        </Badge>
-                      ) : resStatus === 'NO_EXPENSE' ? (
-                        <Badge variant="outline" className="text-[11px] text-[#4F6A64]">
-                          No Expense
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-[11px] text-[#757777]">
-                          Expense Not Logged
-                        </Badge>
-                      )}
-                    </div>
-
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-gray-100">
                     <div className="flex flex-wrap gap-1.5">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setExpenseTicket(ticket)}
-                        className="h-8 text-xs border-[#82A094] text-[#4F6A64] hover:bg-[#82A094]/10"
-                      >
-                        <Receipt className="h-3.5 w-3.5 mr-1" />
-                        Expense
-                      </Button>
                       <Button
                         type="button"
                         size="sm"
@@ -321,7 +254,7 @@ export default function ServicePersonTicketsPage() {
                         className="h-8 text-xs bg-[#6F8A9D] hover:bg-[#546A7A] text-white"
                       >
                         <Wrench className="h-3.5 w-3.5 mr-1" />
-                        Status
+                        Update Status
                       </Button>
                       <Link href={`/service-person/tickets/${ticket.id}`}>
                         <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs">
@@ -337,7 +270,7 @@ export default function ServicePersonTicketsPage() {
         </div>
       )}
 
-      {/* Status + Inline Expense Completion Dialog */}
+      {/* Status Update Dialog */}
       <TicketStatusDialogWithLocation
         ticket={
           selectedStatusTicket
@@ -354,8 +287,6 @@ export default function ServicePersonTicketsPage() {
                 ...selectedStatusTicket.asset,
                 serialNumber: selectedStatusTicket.asset.serialNo || selectedStatusTicket.asset.serialNumber || 'N/A',
               } : undefined,
-              expenseResolutionStatus: selectedStatusTicket.expenseResolutionStatus,
-              _count: selectedStatusTicket._count,
             }
             : null
         }
@@ -363,16 +294,6 @@ export default function ServicePersonTicketsPage() {
         onClose={() => setSelectedStatusTicket(null)}
         onStatusUpdate={() => fetchTickets(true)}
       />
-
-      {/* Direct Add / Link Expense Modal */}
-      {expenseContext && (
-        <WorkExpenseLinker
-          isOpen={Boolean(expenseTicket)}
-          onClose={() => setExpenseTicket(null)}
-          context={expenseContext}
-          onSuccess={() => fetchTickets(true)}
-        />
-      )}
     </div>
   );
 }

@@ -20,11 +20,9 @@ import {
   Building,
   Phone,
   Mail,
-  Calendar,
-  Receipt
+  Calendar
 } from 'lucide-react';
-import { LiveTicketTrackingPanel, TicketLinkedExpensesPanel } from '@/components/tickets/LiveTicketTrackingPanel';
-import WorkExpenseLinker from '@/components/expenses/WorkExpenseLinker';
+import { LiveTicketTrackingPanel } from '@/components/tickets/LiveTicketTrackingPanel';
 import { useToast } from '@/components/ui/use-toast';
 import { Ticket } from '@/types/ticket';
 import { apiClient } from '@/lib/api/api-client';
@@ -65,13 +63,6 @@ const formatDate = (dateString: string, formatStr: string = 'MMM dd, yyyy') => {
   }
 };
 
-type LocationData = {
-  latitude: number;
-  longitude: number;
-  address?: string;
-  timestamp: string;
-};
-
 export default function ServicePersonTicketDetailPage() {
   const { id } = useParams();
   const router = useRouter();
@@ -79,9 +70,8 @@ export default function ServicePersonTicketDetailPage() {
   const { user } = useAuth();
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'details' | 'comments' | 'activity' | 'expenses'>('details');
+  const [activeTab, setActiveTab] = useState<'details' | 'comments' | 'activity'>('details');
   const [isStatusDialogOpen, setIsStatusDialogOpen] = useState(false);
-  const [isExpenseLinkerOpen, setIsExpenseLinkerOpen] = useState(false);
   const [statusHistory, setStatusHistory] = useState<any[]>([]);
 
   const fetchTicketDetails = async () => {
@@ -102,56 +92,6 @@ export default function ServicePersonTicketDetailPage() {
       });
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleStatusChange = async (
-    newStatus: string,
-    comment?: string,
-    location?: LocationData,
-    activityData?: any
-  ) => {
-    try {
-      // Update ticket status
-      const statusPayload: any = {
-        status: newStatus,
-        comments: comment || undefined
-      };
-
-      if (location) {
-        statusPayload.location = location;
-      }
-
-      await apiClient.patch(`/tickets/${id}/status`, statusPayload);
-
-      // Create activity log if provided
-      if (activityData) {
-        try {
-          const activityPayload = {
-            activityType: activityData.activityType,
-            title: activityData.title,
-            ticketId: parseInt(id as string),
-            latitude: activityData.location?.latitude?.toString(),
-            longitude: activityData.location?.longitude?.toString(),
-            metadata: activityData.metadata ? JSON.stringify(activityData.metadata) : null,
-            startTime: new Date().toISOString()
-          };
-
-          await apiClient.post('/activities', activityPayload);
-        } catch (activityError) {
-          // Don't fail the status update if activity logging fails
-        }
-      }
-
-      // Refresh ticket data
-      await fetchTicketDetails();
-
-    } catch (error: any) {
-      toast({
-        title: 'Error',
-        description: error.response?.data?.message || 'Failed to update ticket status',
-        variant: 'destructive'
-      });
     }
   };
 
@@ -215,14 +155,6 @@ export default function ServicePersonTicketDetailPage() {
         <div className="flex flex-wrap items-center gap-3">
           <StatusBadge status={ticket.status} />
           <PriorityBadge priority={ticket.priority} />
-          <Button
-            variant="outline"
-            onClick={() => setIsExpenseLinkerOpen(true)}
-            className="border-emerald-500/40 text-emerald-700 hover:bg-emerald-50 font-semibold"
-          >
-            <Receipt className="h-4 w-4 mr-2" />
-            Add / Link Expense
-          </Button>
           <Button onClick={() => setIsStatusDialogOpen(true)}>
             <Wrench className="h-4 w-4 mr-2" />
             Update Status
@@ -238,7 +170,6 @@ export default function ServicePersonTicketDetailPage() {
         <nav className="flex flex-wrap gap-6">
           {[
             { id: 'details', label: 'Details', icon: FileText },
-            { id: 'expenses', label: `Expenses (${ticket.expenseClaims?.length ?? ticket._count?.expenseClaims ?? 0})`, icon: Receipt },
             { id: 'comments', label: 'Comments', icon: MessageSquare },
             { id: 'activity', label: 'Activity', icon: Activity }
           ].map(({ id, label, icon: Icon }) => (
@@ -325,14 +256,6 @@ export default function ServicePersonTicketDetailPage() {
                 </div>
               </CardContent>
             </Card>
-          )}
-
-          {activeTab === 'expenses' && (
-            <TicketLinkedExpensesPanel
-              ticket={ticket}
-              canEdit={true}
-              onRefresh={fetchTicketDetails}
-            />
           )}
 
           {activeTab === 'comments' && (
@@ -455,7 +378,6 @@ export default function ServicePersonTicketDetailPage() {
           ticketNumber: ticket.ticketNumber,
           poNumber: ticket.poNumber,
           zone: ticket.zone,
-          expenseResolutionStatus: ticket.expenseResolutionStatus,
           title: ticket.title,
           status: ticket.status,
           priority: ticket.priority,
@@ -470,7 +392,6 @@ export default function ServicePersonTicketDetailPage() {
             serialNumber: ticket.asset.serialNo || ticket.asset.serialNumber || 'N/A',
             model: ticket.asset.model || 'N/A'
           } : undefined,
-          _count: ticket._count,
         } : null}
         isOpen={isStatusDialogOpen}
         onClose={() => setIsStatusDialogOpen(false)}
@@ -479,31 +400,6 @@ export default function ServicePersonTicketDetailPage() {
         }}
         accuracyThreshold={50}
       />
-
-      {ticket && isExpenseLinkerOpen && (
-        <WorkExpenseLinker
-          isOpen={isExpenseLinkerOpen}
-          onClose={() => setIsExpenseLinkerOpen(false)}
-          context={{
-            ticketId: ticket.id,
-            ticketNo: String(ticket.ticketNumber ?? ticket.id),
-            customerId: ticket.customer?.id,
-            customerName: ticket.customer?.companyName,
-            assetId: ticket.asset?.id,
-            machineNo: ticket.asset?.serialNo || ticket.asset?.serialNumber,
-            poSoNo: ticket.poNumber,
-            zone: ticket.zone?.name,
-            location: ticket.customer?.address || ticket.asset?.location,
-            toLocation: ticket.customer?.address || ticket.asset?.location,
-            purpose: 'Breakdown Maintenance',
-          }}
-          onSuccess={() => {
-            setIsExpenseLinkerOpen(false);
-            fetchTicketDetails();
-            setActiveTab('expenses');
-          }}
-        />
-      )}
     </div>
   );
 }

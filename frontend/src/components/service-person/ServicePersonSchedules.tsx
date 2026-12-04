@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Calendar, Clock, User, AlertCircle, CheckCircle, XCircle, MapPin, Layers, Eye, Play, ThumbsUp, ThumbsDown, Briefcase, ChevronRight, Loader2, Receipt, ExternalLink } from 'lucide-react';
+import { Calendar, Clock, User, AlertCircle, CheckCircle, XCircle, MapPin, Layers, Eye, Play, ThumbsUp, ThumbsDown, Briefcase, ChevronRight, Loader2, ExternalLink } from 'lucide-react';
 import { apiClient } from '@/lib/api/client';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -66,8 +66,6 @@ interface ActivitySchedule {
   createdAt: string;
   updatedAt: string;
   ticketId?: number;
-  expenseResolutionStatus?: string;
-  expenseClaims?: Array<{ id: number; claimNumber?: string; totalAmount?: number; status?: string }>;
   activityLogs?: RelatedActivity[];
   relatedActivities?: RelatedActivity[];
   assets?: any[];
@@ -87,7 +85,6 @@ interface ActivitySchedule {
     title: string;
     status: string;
     priority?: string;
-    expenseResolutionStatus?: string;
     customer?: {
       id: number;
       companyName: string;
@@ -278,7 +275,7 @@ export default function ServicePersonSchedules({ onActivityStarted }: ServicePer
 
       const response = await apiClient.post('/activities', payload) as any;
       if (response?.success || response?.id || response?.data?.id) {
-        toast.success(acceptFirst ? 'Schedule accepted and activity started!' : 'Activity started! Track stages & link any expenses inline.');
+        toast.success(acceptFirst ? 'Schedule accepted and activity started!' : 'Activity started!');
         await fetchSchedules();
         onActivityStarted?.();
       } else {
@@ -442,22 +439,6 @@ export default function ServicePersonSchedules({ onActivityStarted }: ServicePer
                 Open
                 <ExternalLink className="h-3 w-3" />
               </button>
-            </div>
-          )}
-
-          {/* Linked Expense Status */}
-          {((schedule.expenseClaims && schedule.expenseClaims.length > 0) || schedule.expenseResolutionStatus === 'NO_EXPENSE') && (
-            <div className="flex items-center gap-2 text-xs mb-3">
-              {schedule.expenseClaims && schedule.expenseClaims.length > 0 ? (
-                <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
-                  <Receipt className="h-3 w-3 mr-1" />
-                  {schedule.expenseClaims.length} Linked Expense{schedule.expenseClaims.length > 1 ? 's' : ''}
-                </Badge>
-              ) : (
-                <Badge variant="outline" className="text-[#5D6E73] border-[#AEBFC3]">
-                  No Expense
-                </Badge>
-              )}
             </div>
           )}
 
