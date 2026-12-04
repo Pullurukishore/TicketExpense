@@ -2013,22 +2013,17 @@
   .submitterActionBar,
   .modalBackdrop,
   .receiptThumbBtn,
-  .pdfPillBtn,
-  :global(.navbar),
-  :global(.sidebar) {
+  .pdfPillBtn {
     display: none !important;
-  }
-
-  body {
-    background: white !important;
-    color: black !important;
-    font-size: 12pt;
   }
 
   .container {
     max-width: 100% !important;
     padding: 0 !important;
     margin: 0 !important;
+    background: white !important;
+    color: black !important;
+    font-size: 12pt;
   }
 
   /* Show official printable slip header */
