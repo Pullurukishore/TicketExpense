@@ -15,8 +15,11 @@ import {
   InlineStatusExpenseFields,
   InlineExpenseDraftState,
   createInitialInlineExpenseDraft,
+  draftStateFromExistingClaim,
   validateInlineExpenseDraft,
   submitInlineExpenseDraft,
+  useLinkedWorkExpenseState,
+  LinkedExpenseSummaryBadge,
 } from '@/components/expenses/InlineStatusExpenseFields';
 import { WorkExpenseContext } from '@/components/expenses/WorkExpenseLinker';
 import { 
@@ -392,6 +395,7 @@ type StatusChangeDialogProps = {
     zone?: string;
     location?: string;
     linkedExpensesCount?: number;
+    expenseResolutionStatus?: string;
   };
   onClose: () => void;
   onStatusChange: (status: TicketStatusType, comments?: string, location?: LocationData, photos?: PhotoData) => Promise<void>;
@@ -413,8 +417,12 @@ export function StatusChangeDialog({
   const [comments, setComments] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [expenseDraft, setExpenseDraft] = useState<InlineExpenseDraftState>(() =>
-    createInitialInlineExpenseDraft({}, false)
+    createInitialInlineExpenseDraft({}, 'SKIP')
   );
+  const { draftClaim, submittedClaims } = useLinkedWorkExpenseState({
+    isOpen: isOpen && userRole === UserRole.SERVICE_PERSON,
+    ticketId,
+  });
   const [currentLocation, setCurrentLocation] = useState<{lat: number, lng: number, address?: string} | null>(null);
   const [isCapturingLocation, setIsCapturingLocation] = useState(false);
   const [capturedPhotos, setCapturedPhotos] = useState<CapturedPhoto[]>([]);
@@ -469,6 +477,22 @@ export function StatusChangeDialog({
       lng: location.longitude,
       address: location.address
     });
+
+    const gpsCoords: [number, number] = [location.longitude, location.latitude];
+    const gpsAddr = location.address || `${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`;
+    setExpenseDraft((prev) => ({
+      ...prev,
+      place: prev.place || location.address || '',
+      rows: prev.rows.map((r, i) =>
+        i === 0 && r.category === 'TRAVELLING'
+          ? {
+              ...r,
+              fromLocation: r.fromLocation || gpsAddr,
+              fromCoords: r.fromCoords || gpsCoords,
+            }
+          : r
+      ),
+    }));
     
     setLastKnownLocation(location);
   };
@@ -610,35 +634,25 @@ export function StatusChangeDialog({
 
   const selectedOption = selectedStatus ? statusOptions.find(opt => opt.value === selectedStatus) : null;
   const showComments = selectedOption?.requiresComment;
-  const isCompletionExpenseStatus = Boolean(
+  const isOnsiteStart = selectedStatus === TicketStatus.ONSITE_VISIT_STARTED;
+  const isArrivalOrCompletion = Boolean(
     selectedStatus &&
       [
+        TicketStatus.ONSITE_VISIT_REACHED,
         TicketStatus.ONSITE_VISIT_RESOLVED,
         TicketStatus.ONSITE_VISIT_COMPLETED,
         TicketStatus.RESOLVED,
         TicketStatus.CLOSED_PENDING,
       ].includes(selectedStatus as any)
   );
+  const hasCompletedResolution =
+    submittedClaims.length > 0 || ticketSummary?.expenseResolutionStatus === 'NO_EXPENSE';
   const showExpensePrompt = Boolean(
     userRole === UserRole.SERVICE_PERSON &&
       ticketId &&
       selectedStatus &&
-      [
-        TicketStatus.IN_PROGRESS,
-        TicketStatus.IN_PROCESS,
-        TicketStatus.WORK_IN_PROGRESS,
-        TicketStatus['WORK IN PROGRESS'],
-        TicketStatus.ONSITE_VISIT,
-        TicketStatus.ONSITE_VISIT_PLANNED,
-        TicketStatus.ONSITE_VISIT_STARTED,
-        TicketStatus.ONSITE_VISIT_REACHED,
-        TicketStatus.ONSITE_VISIT_IN_PROGRESS,
-        TicketStatus.ONSITE_VISIT_RESOLVED,
-        TicketStatus.ONSITE_VISIT_PENDING,
-        TicketStatus.ONSITE_VISIT_COMPLETED,
-        TicketStatus.RESOLVED,
-        TicketStatus.CLOSED_PENDING,
-      ].includes(selectedStatus as any)
+      ((isOnsiteStart && !hasCompletedResolution) ||
+        (isArrivalOrCompletion && (Boolean(draftClaim) || !hasCompletedResolution)))
   );
 
   const expenseContext: WorkExpenseContext = useMemo(
@@ -662,37 +676,68 @@ export function StatusChangeDialog({
 
   useEffect(() => {
     if (!isOpen) return;
-    setExpenseDraft(
-      createInitialInlineExpenseDraft(
-        expenseContext,
-        isCompletionExpenseStatus,
-        enhancedLocationState.capturedLocation?.address || currentLocation?.address
-      )
-    );
+    const capLoc = enhancedLocationState.capturedLocation
+      ? {
+          latitude: enhancedLocationState.capturedLocation.latitude,
+          longitude: enhancedLocationState.capturedLocation.longitude,
+          address: enhancedLocationState.capturedLocation.address,
+        }
+      : currentLocation
+        ? {
+            latitude: currentLocation.lat,
+            longitude: currentLocation.lng,
+            address: currentLocation.address,
+          }
+        : null;
+    setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, 'SKIP', capLoc));
   }, [isOpen, ticketId, activityLogId, activityScheduleId]);
 
   useEffect(() => {
-    if (!selectedStatus) return;
-    setExpenseDraft((prev) => ({
-      ...prev,
-      mode:
-        prev.mode === 'ADD_NOW'
-          ? 'ADD_NOW'
-          : isCompletionExpenseStatus
-            ? 'NO_EXPENSE'
-            : 'SKIP',
-    }));
-  }, [selectedStatus, isCompletionExpenseStatus]);
+    if (!isOpen || !draftClaim) return;
+    const capLoc = enhancedLocationState.capturedLocation
+      ? {
+          latitude: enhancedLocationState.capturedLocation.latitude,
+          longitude: enhancedLocationState.capturedLocation.longitude,
+          address: enhancedLocationState.capturedLocation.address,
+        }
+      : null;
+    setExpenseDraft((prev) =>
+      prev.existingDraftId === draftClaim.id
+        ? prev
+        : draftStateFromExistingClaim(draftClaim, expenseContext, capLoc)
+    );
+  }, [isOpen, draftClaim?.id]);
 
   useEffect(() => {
-    const gpsAddr = enhancedLocationState.capturedLocation?.address || currentLocation?.address;
-    if (!gpsAddr) return;
+    if (!selectedStatus) return;
+    setExpenseDraft((prev) => {
+      if (prev.existingDraftId) return prev;
+      return {
+        ...prev,
+        mode: isOnsiteStart ? 'ADD_NOW' : prev.mode === 'ADD_NOW' ? 'ADD_NOW' : 'SKIP',
+      };
+    });
+  }, [selectedStatus, isOnsiteStart]);
+
+  useEffect(() => {
+    const cap = enhancedLocationState.capturedLocation;
+    const gpsAddr = cap?.address || currentLocation?.address;
+    const gpsCoords: [number, number] | null = cap
+      ? [cap.longitude, cap.latitude]
+      : currentLocation
+        ? [currentLocation.lng, currentLocation.lat]
+        : null;
+    if (!gpsAddr && !gpsCoords) return;
     setExpenseDraft((prev) => ({
       ...prev,
-      place: prev.place || gpsAddr,
+      place: prev.place || gpsAddr || '',
       rows: prev.rows.map((r, i) =>
-        i === 0 && r.category === 'TRAVELLING' && !r.fromLocation
-          ? { ...r, fromLocation: gpsAddr }
+        i === 0 && r.category === 'TRAVELLING'
+          ? {
+              ...r,
+              fromLocation: r.fromLocation || gpsAddr || '',
+              fromCoords: r.fromCoords || gpsCoords,
+            }
           : r
       ),
     }));
@@ -706,26 +751,42 @@ export function StatusChangeDialog({
 
     // Check if location is required but not captured (using enhanced location)
     if (requiresLocation(selectedStatus) && !enhancedLocationState.capturedLocation) {
-      alert('Location is required for onsite visit statuses. Please capture your location first.');
+      toast({
+        title: 'Location Required',
+        description: 'Location is required for onsite visit statuses. Please capture your location first.',
+        variant: 'destructive',
+      });
       return;
     }
 
     // Check if photo is required but not captured
     if (requiresPhoto(selectedStatus) && capturedPhotos.length === 0) {
-      alert('Photo verification is required when reaching onsite location. Please take at least one photo.');
+      toast({
+        title: 'Photo Required',
+        description: 'Photo verification is required when reaching onsite location. Please take at least one photo.',
+        variant: 'destructive',
+      });
       return;
     }
 
     // Check if photo is required for CLOSED_PENDING
     if (selectedStatus === TicketStatus.CLOSED_PENDING && capturedPhotos.length === 0) {
-      alert('Closure report photos are required. Please take at least one photo.');
+      toast({
+        title: 'Closure Photos Required',
+        description: 'Closure report photos are required. Please take at least one photo.',
+        variant: 'destructive',
+      });
       return;
     }
 
     if (showExpensePrompt) {
-      const expenseErr = validateInlineExpenseDraft(expenseDraft);
+      const expenseErr = validateInlineExpenseDraft(expenseDraft, { allowDraftAtStart: isOnsiteStart });
       if (expenseErr) {
-        alert(expenseErr);
+        toast({
+          title: 'Expense Details Needed',
+          description: expenseErr,
+          variant: 'destructive',
+        });
         return;
       }
     }
@@ -812,8 +873,11 @@ export function StatusChangeDialog({
           });
           if (createdClaim) {
             toast({
-              title: 'Expense Linked',
-              description: `Expense claim ${createdClaim.claimNumber} saved and linked to ticket.`,
+              title: createdClaim.status === 'DRAFT' ? 'Draft Expense Saved' : 'Expense Linked',
+              description:
+                createdClaim.status === 'DRAFT'
+                  ? `Draft ${createdClaim.claimNumber} saved. Complete amount/bill upon arrival or completion.`
+                  : `Expense claim ${createdClaim.claimNumber} saved and linked to ticket.`,
             });
           }
         } catch (expErr: any) {
@@ -838,7 +902,7 @@ export function StatusChangeDialog({
     setIsCapturingLocation(false);
     setCapturedPhotos([]);
     setReportFile(null);
-    setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, false));
+    setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, 'SKIP'));
     setEnhancedLocationState({
       capturedLocation: null,
       showLocationCapture: false,
@@ -886,7 +950,7 @@ export function StatusChangeDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={open => !open && handleClose()}>
-      <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto p-0">
+      <DialogContent className="sm:max-w-[680px] max-h-[90vh] overflow-y-auto p-0">
         {/* Premium Header */}
         <div className="bg-gradient-to-r from-slate-800 via-slate-700 to-slate-800 px-6 py-5 rounded-t-lg">
           <DialogHeader className="space-y-2">
@@ -1226,14 +1290,25 @@ export function StatusChangeDialog({
               />
             </div>
           )}
-          {/* Inline Expense Fields directly inside Ticket Status Popup */}
+          {/* Inline Expense Fields on Onsite Start (or completing a saved Draft) */}
+          {userRole === UserRole.SERVICE_PERSON && ticketId && selectedStatus && hasCompletedResolution && (
+            <div className="mt-4">
+              <LinkedExpenseSummaryBadge
+                submittedClaims={submittedClaims}
+                expenseResolutionStatus={ticketSummary?.expenseResolutionStatus}
+              />
+            </div>
+          )}
+
           {showExpensePrompt && (
             <div className="mt-4">
               <InlineStatusExpenseFields
                 value={expenseDraft}
                 onChange={setExpenseDraft}
                 context={expenseContext}
-                isCompletionStatus={isCompletionExpenseStatus}
+                allowSkip={!isOnsiteStart && !draftClaim}
+                allowDraftAtStart={isOnsiteStart}
+                isCompletingDraft={Boolean(draftClaim)}
                 capturedLocation={
                   enhancedLocationState.capturedLocation
                     ? {
@@ -1249,7 +1324,7 @@ export function StatusChangeDialog({
                         }
                       : null
                 }
-                linkedCount={ticketSummary?.linkedExpensesCount || 0}
+                linkedCount={submittedClaims.length || ticketSummary?.linkedExpensesCount || 0}
                 disabled={isSubmitting}
               />
             </div>
@@ -1270,7 +1345,7 @@ export function StatusChangeDialog({
             onClick={handleStatusChange}
             disabled={!selectedStatus || isSubmitting || (showComments && !comments.trim()) || 
               ((selectedStatus === TicketStatus.CLOSED || selectedStatus === TicketStatus.CLOSED_PENDING || selectedStatus === TicketStatus.RESOLVED) && !comments.trim()) ||
-              (requiresLocation(selectedStatus) && !currentLocation) ||
+              (requiresLocation(selectedStatus) && !enhancedLocationState.capturedLocation && !currentLocation) ||
               (requiresPhoto(selectedStatus) && capturedPhotos.length === 0) ||
               (selectedStatus === TicketStatus.CLOSED_PENDING && capturedPhotos.length === 0)}
             variant={selectedOption?.isDestructive ? 'destructive' : 'default'}

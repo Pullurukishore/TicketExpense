@@ -478,16 +478,16 @@ export default function TicketsListPage({
                                 Live GPS
                               </span>
                             )}
-                            {ticket._count?.expenseClaims > 0 && (
+                            {ticket.expenseResolutionStatus === 'CLAIMED' && ticket._count?.expenseClaims > 0 && (
                               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-[#96AEC2]/20 text-[#546A7A]">
                                 <Receipt className="h-2.5 w-2.5" />
                                 {ticket._count.expenseClaims} Exp
                               </span>
                             )}
-                            {(!ticket._count?.expenseClaims || ticket._count.expenseClaims === 0) &&
-                              ticket.expenseResolutionStatus === 'REMIND_LATER' && (
+                            {ticket.expenseResolutionStatus !== 'CLAIMED' &&
+                              ticket._count?.expenseClaims > 0 && (
                                 <span className="px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-amber-100 text-amber-800">
-                                  Bill Pending
+                                  Draft Exp
                                 </span>
                               )}
                           </div>

@@ -504,7 +504,7 @@ model Attendance {
   checkOutLatitude  Decimal?         @db.Decimal(10, 7)
   checkOutLongitude Decimal?         @db.Decimal(10, 7)
   checkOutAddress   String?
-  totalHours        Decimal?         @db.Decimal(4, 2)
+  totalHours        Decimal?         @db.Decimal(10, 2)
   status            AttendanceStatus @default(CHECKED_IN)
   notes             String?
   createdAt         DateTime         @default(now())

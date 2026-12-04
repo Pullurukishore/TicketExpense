@@ -25,8 +25,11 @@ import {
   InlineStatusExpenseFields,
   InlineExpenseDraftState,
   createInitialInlineExpenseDraft,
+  draftStateFromExistingClaim,
   validateInlineExpenseDraft,
   submitInlineExpenseDraft,
+  useLinkedWorkExpenseState,
+  LinkedExpenseSummaryBadge,
 } from '@/components/expenses/InlineStatusExpenseFields';
 import { WorkExpenseContext } from '@/components/expenses/WorkExpenseLinker';
 
@@ -172,19 +175,26 @@ export function TicketStatusDialogWithLocation({
   const [capturedLocation, setCapturedLocation] = useState<LocationData | null>(null);
   const [capturedPhotos, setCapturedPhotos] = useState<CapturedPhoto[]>([]);
   const [expenseDraft, setExpenseDraft] = useState<InlineExpenseDraftState>(() =>
-    createInitialInlineExpenseDraft({}, false)
+    createInitialInlineExpenseDraft({}, 'SKIP')
   );
   const { toast } = useToast();
 
+  const { draftClaim, submittedClaims } = useLinkedWorkExpenseState({
+    isOpen,
+    ticketId: ticket?.id,
+  });
+
   const selectedOption = STATUS_OPTIONS.find(opt => opt.key === selectedStatus);
-  const isCompletionStatus = Boolean(
-    selectedOption && ['ONSITE_VISIT_RESOLVED', 'RESOLVED'].includes(selectedOption.status)
+  const isOnsiteStart = selectedOption?.status === 'ONSITE_VISIT_STARTED';
+  const isArrivalOrCompletion = Boolean(
+    selectedOption && ['ONSITE_VISIT_REACHED', 'ONSITE_VISIT_RESOLVED', 'RESOLVED'].includes(selectedOption.status)
   );
-  const showInlineExpenseSection = Boolean(
+  const hasCompletedResolution =
+    submittedClaims.length > 0 || ticket?.expenseResolutionStatus === 'NO_EXPENSE';
+  const shouldRenderInlineExpenseForm = Boolean(
     selectedOption &&
-      ['start_work', 'travel_to_site', 'arrived_onsite', 'working_onsite', 'complete_work', 'resolve_ticket'].includes(
-        selectedOption.key
-      )
+      ((isOnsiteStart && !hasCompletedResolution) ||
+        (isArrivalOrCompletion && (Boolean(draftClaim) || !hasCompletedResolution)))
   );
 
   const expenseContext: WorkExpenseContext = useMemo(
@@ -210,24 +220,29 @@ export function TicketStatusDialogWithLocation({
 
   useEffect(() => {
     if (!isOpen || !ticket) return;
-    setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, isCompletionStatus, capturedLocation?.address));
+    setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, 'SKIP', capturedLocation));
   }, [isOpen, ticket?.id]);
+
+  useEffect(() => {
+    if (!isOpen || !ticket || !draftClaim) return;
+    setExpenseDraft((prev) =>
+      prev.existingDraftId === draftClaim.id
+        ? prev
+        : draftStateFromExistingClaim(draftClaim, expenseContext, capturedLocation)
+    );
+  }, [isOpen, ticket?.id, draftClaim?.id]);
 
   const handleStatusSelect = (statusKey: string) => {
     const option = STATUS_OPTIONS.find(opt => opt.key === statusKey);
-    const nextIsCompletion = Boolean(
-      option && ['ONSITE_VISIT_RESOLVED', 'RESOLVED'].includes(option.status)
-    );
+    const nextIsOnsiteStart = option?.status === 'ONSITE_VISIT_STARTED';
     setSelectedStatus(statusKey);
-    setExpenseDraft((prev) => ({
-      ...prev,
-      mode:
-        prev.mode === 'ADD_NOW'
-          ? 'ADD_NOW'
-          : nextIsCompletion
-            ? 'NO_EXPENSE'
-            : 'SKIP',
-    }));
+    setExpenseDraft((prev) => {
+      if (prev.existingDraftId) return prev;
+      return {
+        ...prev,
+        mode: nextIsOnsiteStart ? 'ADD_NOW' : prev.mode === 'ADD_NOW' ? 'ADD_NOW' : 'SKIP',
+      };
+    });
 
     // If location is required and not captured, show location capture
     if (option?.requiresLocation && !capturedLocation) {
@@ -238,12 +253,18 @@ export function TicketStatusDialogWithLocation({
   const handleLocationCapture = (location: LocationData) => {
     setCapturedLocation(location);
     setShowLocationCapture(false);
+    const gpsCoords: [number, number] = [location.longitude, location.latitude];
+    const gpsAddr = location.address || `${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`;
     setExpenseDraft((prev) => ({
       ...prev,
       place: prev.place || location.address || '',
       rows: prev.rows.map((r, i) =>
-        i === 0 && r.category === 'TRAVELLING' && !r.fromLocation
-          ? { ...r, fromLocation: location.address || `${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}` }
+        i === 0 && r.category === 'TRAVELLING'
+          ? {
+              ...r,
+              fromLocation: r.fromLocation || gpsAddr,
+              fromCoords: r.fromCoords || gpsCoords,
+            }
           : r
       ),
     }));
@@ -300,8 +321,8 @@ export function TicketStatusDialogWithLocation({
       return;
     }
 
-    if (showInlineExpenseSection) {
-      const expenseErr = validateInlineExpenseDraft(expenseDraft);
+    if (shouldRenderInlineExpenseForm) {
+      const expenseErr = validateInlineExpenseDraft(expenseDraft, { allowDraftAtStart: isOnsiteStart });
       if (expenseErr) {
         toast({
           title: 'Expense Details Needed',
@@ -344,7 +365,7 @@ export function TicketStatusDialogWithLocation({
 
       if (response.data || (response as any).success || response) {
         let claimNote = '';
-        if (showInlineExpenseSection) {
+        if (shouldRenderInlineExpenseForm) {
           try {
             const { createdClaim } = await submitInlineExpenseDraft({
               draft: expenseDraft,
@@ -352,7 +373,10 @@ export function TicketStatusDialogWithLocation({
               fallbackLocation: capturedLocation?.address,
             });
             if (createdClaim) {
-              claimNote = ` & linked expense ${createdClaim.claimNumber}`;
+              claimNote =
+                createdClaim.status === 'DRAFT'
+                  ? ` & saved draft expense ${createdClaim.claimNumber}`
+                  : ` & linked expense ${createdClaim.claimNumber}`;
             }
           } catch (expErr: any) {
             toast({
@@ -373,7 +397,7 @@ export function TicketStatusDialogWithLocation({
         setComment('');
         setCapturedLocation(null);
         setCapturedPhotos([]);
-        setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, false));
+        setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, 'SKIP'));
 
         onClose();
         await onStatusUpdate();
@@ -395,7 +419,7 @@ export function TicketStatusDialogWithLocation({
     setCapturedLocation(null);
     setCapturedPhotos([]);
     setShowLocationCapture(false);
-    setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, false));
+    setExpenseDraft(createInitialInlineExpenseDraft(expenseContext, 'SKIP'));
     onClose();
   };
 
@@ -567,15 +591,24 @@ export function TicketStatusDialogWithLocation({
               </div>
             )}
 
-            {/* Inline Expense Fields directly inside Ticket Status Popup */}
-            {showInlineExpenseSection && (
+            {/* Inline Expense Fields on Onsite Start (or completing a saved Draft) */}
+            {selectedOption && hasCompletedResolution && (
+              <LinkedExpenseSummaryBadge
+                submittedClaims={submittedClaims}
+                expenseResolutionStatus={ticket?.expenseResolutionStatus}
+              />
+            )}
+
+            {shouldRenderInlineExpenseForm && (
               <InlineStatusExpenseFields
                 value={expenseDraft}
                 onChange={setExpenseDraft}
                 context={expenseContext}
-                isCompletionStatus={isCompletionStatus}
+                allowSkip={!isOnsiteStart && !draftClaim}
+                allowDraftAtStart={isOnsiteStart}
+                isCompletingDraft={Boolean(draftClaim)}
                 capturedLocation={capturedLocation}
-                linkedCount={ticket._count?.expenseClaims || 0}
+                linkedCount={submittedClaims.length || ticket._count?.expenseClaims || 0}
                 disabled={isUpdating}
               />
             )}

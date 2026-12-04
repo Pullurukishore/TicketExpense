@@ -643,8 +643,6 @@ export function TicketLinkedExpensesPanel({
             <div className="text-xs text-[#5D6E73]">
               {resStatus === 'NO_EXPENSE'
                 ? 'Marked as No Expense for this visit.'
-                : resStatus === 'REMIND_LATER'
-                ? 'Bill Pending — service engineer flagged to submit today.'
                 : 'No expenses linked to this ticket yet.'}
             </div>
             {canEdit && resStatus !== 'NO_EXPENSE' && (

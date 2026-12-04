@@ -7,9 +7,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import dynamic from 'next/dynamic';
-import { 
-  FileText, 
-  MessageSquare, 
+import {
+  FileText,
+  MessageSquare,
   Activity,
   MapPin,
   CheckCircle,
@@ -55,7 +55,7 @@ const formatDate = (dateString: string, formatStr: string = 'MMM dd, yyyy') => {
     const year = date.getFullYear();
     const hours = date.getHours().toString().padStart(2, '0');
     const minutes = date.getMinutes().toString().padStart(2, '0');
-    
+
     if (formatStr.includes('HH:mm')) {
       return `${month} ${day}, ${year} ${hours}:${minutes}`;
     }
@@ -89,7 +89,7 @@ export default function ServicePersonTicketDetailPage() {
       setLoading(true);
       const response = await apiClient.get(`/tickets/${id}`);
       const ticketData = response.data || response;
-      
+
       if (ticketData) {
         setTicket(ticketData);
         setStatusHistory(ticketData.statusHistory || []);
@@ -106,14 +106,14 @@ export default function ServicePersonTicketDetailPage() {
   };
 
   const handleStatusChange = async (
-    newStatus: string, 
-    comment?: string, 
+    newStatus: string,
+    comment?: string,
     location?: LocationData,
     activityData?: any
   ) => {
     try {
       // Update ticket status
-      const statusPayload: any = { 
+      const statusPayload: any = {
         status: newStatus,
         comments: comment || undefined
       };
@@ -245,11 +245,10 @@ export default function ServicePersonTicketDetailPage() {
             <button
               key={id}
               onClick={() => setActiveTab(id as any)}
-              className={`flex items-center gap-2 py-2 px-1 border-b-2 font-medium text-sm ${
-                activeTab === id
-                  ? 'border-[#6F8A9D] text-[#546A7A]'
-                  : 'border-transparent text-[#AEBFC3]0 hover:text-[#5D6E73] hover:border-[#92A2A5]'
-              }`}
+              className={`flex items-center gap-2 py-2 px-1 border-b-2 font-medium text-sm ${activeTab === id
+                ? 'border-[#6F8A9D] text-[#546A7A]'
+                : 'border-transparent text-[#AEBFC3]0 hover:text-[#5D6E73] hover:border-[#92A2A5]'
+                }`}
             >
               <Icon className="h-4 w-4" />
               {label}
@@ -428,16 +427,16 @@ export default function ServicePersonTicketDetailPage() {
               <CardTitle className="text-lg">Quick Actions</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              <Button 
-                className="w-full justify-start" 
+              <Button
+                className="w-full justify-start"
                 variant="outline"
                 onClick={() => setIsStatusDialogOpen(true)}
               >
                 <Wrench className="h-4 w-4 mr-2" />
                 Update Status
               </Button>
-              <Button 
-                className="w-full justify-start" 
+              <Button
+                className="w-full justify-start"
                 variant="outline"
                 onClick={() => setActiveTab('comments')}
               >

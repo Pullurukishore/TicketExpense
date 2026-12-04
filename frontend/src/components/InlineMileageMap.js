@@ -17,6 +17,20 @@ const MAPBOX_TOKEN =
   process.env.NEXT_PUBLIC_MAPBOX_TOKEN ||
   '';
 
+/**
+ * @param {{
+ *   fromLocation?: string;
+ *   toLocation?: string;
+ *   fromCoords?: [number, number] | null;
+ *   toCoords?: [number, number] | null;
+ *   distanceKm?: string | number;
+ *   isRoundTrip?: boolean;
+ *   ratePerKm?: number;
+ *   amount?: string | number;
+ *   compact?: boolean;
+ *   onChange?: (data: any) => void;
+ * }} props
+ */
 export default function InlineMileageMap({
   fromLocation = '',
   toLocation = '',
@@ -26,6 +40,7 @@ export default function InlineMileageMap({
   isRoundTrip = false,
   ratePerKm = 5.0,
   amount = '',
+  compact = false,
   onChange,
 }) {
   const mapContainerRef = useRef(null);
@@ -79,6 +94,9 @@ export default function InlineMileageMap({
   rateRef.current = rate;
   const activeTargetRef = useRef(activeTarget);
   activeTargetRef.current = activeTarget;
+  const lastAutoRoutePairRef = useRef('');
+  const calculatedDistanceRef = useRef(calculatedDistance);
+  calculatedDistanceRef.current = calculatedDistance;
 
   // Sync internal state when external props change
   useEffect(() => {
@@ -96,11 +114,21 @@ export default function InlineMileageMap({
   }, [toLocation]);
 
   useEffect(() => {
+    if (distanceKm !== undefined && String(distanceKm || '') !== String(calculatedDistanceRef.current || '')) {
+      setCalculatedDistance(distanceKm || '');
+      calculatedDistanceRef.current = distanceKm || '';
+    }
+  }, [distanceKm]);
+
+  useEffect(() => {
     setCurrentFromCoords(fromCoords);
     fromCoordsRef.current = fromCoords;
     if (mapReady && mapInstanceRef.current) {
       if (fromCoords) {
         updateMarker('from', fromCoords, mapInstanceRef.current);
+        if (!toCoordsRef.current) {
+          mapInstanceRef.current.flyTo({ center: fromCoords, zoom: 12, essential: true });
+        }
       } else if (markerFromRef.current) {
         markerFromRef.current.remove();
         markerFromRef.current = null;
@@ -120,6 +148,22 @@ export default function InlineMileageMap({
       }
     }
   }, [toCoords, mapReady]);
+
+  // Auto-calculate driving route when both coordinates arrive (e.g. GPS + geocoded site)
+  useEffect(() => {
+    if (!mapReady || !mapInstanceRef.current || !fromCoords || !toCoords) return;
+    const pairKey = `${fromCoords[0]},${fromCoords[1]}|${toCoords[0]},${toCoords[1]}`;
+    if (lastAutoRoutePairRef.current === pairKey) return;
+    calculateAndDraw(
+      fromCoords,
+      toCoords,
+      fromTextRef.current,
+      toTextRef.current,
+      mapInstanceRef.current,
+      roundTripRef.current,
+      stopsRef.current
+    );
+  }, [fromCoords, toCoords, mapReady]);
 
   useEffect(() => {
     setRoundTrip(isRoundTrip);
@@ -144,6 +188,7 @@ export default function InlineMileageMap({
     currentStops = stopsRef.current
   ) => {
     if (!start || !end) return;
+    lastAutoRoutePairRef.current = `${start[0]},${start[1]}|${end[0]},${end[1]}`;
     setIsRouting(true);
 
     try {
@@ -1104,7 +1149,7 @@ export default function InlineMileageMap({
       </div>
 
       {/* Embedded Mapbox Map (Rydoo Inline Map) */}
-      <div className={styles.mapFrameWrapper}>
+      <div className={styles.mapFrameWrapper} style={compact ? { height: 240 } : undefined}>
         <div ref={mapContainerRef} className={styles.mapCanvas} />
 
         {/* Map overlay helper pill */}

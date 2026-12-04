@@ -92,7 +92,8 @@ export default function ServicePersonTicketsPage() {
       }
       if (tab === 'EXPENSE_PENDING') {
         return (
-          (t.expenseResolutionStatus === 'UNRESOLVED' || t.expenseResolutionStatus === 'REMIND_LATER') &&
+          t.expenseResolutionStatus !== 'CLAIMED' &&
+          t.expenseResolutionStatus !== 'NO_EXPENSE' &&
           !['OPEN', 'CANCELLED'].includes(t.status)
         );
       }
@@ -102,19 +103,19 @@ export default function ServicePersonTicketsPage() {
 
   const expenseContext: WorkExpenseContext | null = expenseTicket
     ? {
-        ticketId: expenseTicket.id,
-        ticketNo: expenseTicket.ticketNumber ? String(expenseTicket.ticketNumber) : String(expenseTicket.id),
-        customerId: expenseTicket.customer?.id,
-        customerName: expenseTicket.customer?.companyName || '',
-        assetId: expenseTicket.asset?.id,
-        machineNo: expenseTicket.asset?.serialNo || '',
-        location: expenseTicket.customer?.address || expenseTicket.asset?.location || '',
-        toLocation: expenseTicket.customer?.address || expenseTicket.liveLocationAddress || '',
-        poSoNo: expenseTicket.poNumber || '',
-        zone: expenseTicket.zone?.name || '',
-        activityTitle: expenseTicket.title || `Ticket #${expenseTicket.ticketNumber ?? expenseTicket.id}`,
-        purpose: 'Breakdown Maintenance',
-      }
+      ticketId: expenseTicket.id,
+      ticketNo: expenseTicket.ticketNumber ? String(expenseTicket.ticketNumber) : String(expenseTicket.id),
+      customerId: expenseTicket.customer?.id,
+      customerName: expenseTicket.customer?.companyName || '',
+      assetId: expenseTicket.asset?.id,
+      machineNo: expenseTicket.asset?.serialNo || '',
+      location: expenseTicket.customer?.address || expenseTicket.asset?.location || '',
+      toLocation: expenseTicket.customer?.address || expenseTicket.liveLocationAddress || '',
+      poSoNo: expenseTicket.poNumber || '',
+      zone: expenseTicket.zone?.name || '',
+      activityTitle: expenseTicket.title || `Ticket #${expenseTicket.ticketNumber ?? expenseTicket.id}`,
+      purpose: 'Breakdown Maintenance',
+    }
     : null;
 
   return (
@@ -281,19 +282,19 @@ export default function ServicePersonTicketsPage() {
                   {/* Expense & Field Resolution Strip */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100">
                     <div>
-                      {claimsCount > 0 || resStatus === 'CLAIMED' ? (
+                      {resStatus === 'CLAIMED' ? (
                         <Badge className="bg-emerald-100 text-emerald-800 border-0 text-[11px]">
                           <CheckCircle2 className="h-3 w-3 mr-1" />
                           {claimsCount || 1} Expense Linked
                         </Badge>
+                      ) : claimsCount > 0 ? (
+                        <Badge className="bg-amber-100 text-amber-800 border-0 text-[11px]">
+                          <Clock className="h-3 w-3 mr-1" />
+                          Draft Expense
+                        </Badge>
                       ) : resStatus === 'NO_EXPENSE' ? (
                         <Badge variant="outline" className="text-[11px] text-[#4F6A64]">
                           No Expense
-                        </Badge>
-                      ) : resStatus === 'REMIND_LATER' ? (
-                        <Badge className="bg-amber-100 text-amber-800 border-0 text-[11px]">
-                          <Clock className="h-3 w-3 mr-1" />
-                          Bill Pending Today
                         </Badge>
                       ) : (
                         <Badge variant="outline" className="text-[11px] text-[#757777]">
@@ -341,21 +342,21 @@ export default function ServicePersonTicketsPage() {
         ticket={
           selectedStatusTicket
             ? {
-                id: selectedStatusTicket.id,
-                ticketNumber: selectedStatusTicket.ticketNumber,
-                title: selectedStatusTicket.title,
-                status: selectedStatusTicket.status,
-                priority: selectedStatusTicket.priority,
-                poNumber: selectedStatusTicket.poNumber,
-                zone: selectedStatusTicket.zone,
-                customer: selectedStatusTicket.customer,
-                asset: selectedStatusTicket.asset ? {
-                  ...selectedStatusTicket.asset,
-                  serialNumber: selectedStatusTicket.asset.serialNo || selectedStatusTicket.asset.serialNumber || 'N/A',
-                } : undefined,
-                expenseResolutionStatus: selectedStatusTicket.expenseResolutionStatus,
-                _count: selectedStatusTicket._count,
-              }
+              id: selectedStatusTicket.id,
+              ticketNumber: selectedStatusTicket.ticketNumber,
+              title: selectedStatusTicket.title,
+              status: selectedStatusTicket.status,
+              priority: selectedStatusTicket.priority,
+              poNumber: selectedStatusTicket.poNumber,
+              zone: selectedStatusTicket.zone,
+              customer: selectedStatusTicket.customer,
+              asset: selectedStatusTicket.asset ? {
+                ...selectedStatusTicket.asset,
+                serialNumber: selectedStatusTicket.asset.serialNo || selectedStatusTicket.asset.serialNumber || 'N/A',
+              } : undefined,
+              expenseResolutionStatus: selectedStatusTicket.expenseResolutionStatus,
+              _count: selectedStatusTicket._count,
+            }
             : null
         }
         isOpen={Boolean(selectedStatusTicket)}

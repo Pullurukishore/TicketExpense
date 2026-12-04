@@ -479,7 +479,7 @@ export async function createExpense(req: any, res: Response) {
         });
       }
 
-      if (isSubmit || ctx.ticketId || ctx.activityLogId) {
+      if (isSubmit) {
         await syncWorkExpenseResolution(
           tx,
           { ticketId: ctx.ticketId, activityLogId: ctx.activityLogId },
@@ -718,6 +718,9 @@ export async function submitExpense(req: any, res: Response) {
 
     if (!existing.items || existing.items.length === 0) {
       return res.status(400).json({ error: 'Cannot submit a claim with no items' });
+    }
+    if (!existing.totalAmount || existing.totalAmount <= 0) {
+      return res.status(400).json({ error: 'Cannot submit a claim with ₹0 total amount' });
     }
 
     const updated = await prisma.$transaction(async (tx: any) => {
